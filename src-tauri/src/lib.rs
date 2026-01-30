@@ -1,6 +1,8 @@
 mod typst_compiler;
 
 use std::path::PathBuf;
+use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder, PredefinedMenuItem};
+use tauri::Manager;
 use typst_compiler::{compile_to_images, CompileResult};
 
 #[tauri::command]
@@ -66,6 +68,131 @@ pub struct FileEntry {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            // Build File menu
+            let new_file = MenuItemBuilder::with_id("new_file", "New File")
+                .accelerator("CmdOrCtrl+N")
+                .build(app)?;
+            let open_file = MenuItemBuilder::with_id("open_file", "Open File...")
+                .accelerator("CmdOrCtrl+O")
+                .build(app)?;
+            let open_folder = MenuItemBuilder::with_id("open_folder", "Open Folder...")
+                .accelerator("CmdOrCtrl+Shift+O")
+                .build(app)?;
+            let save = MenuItemBuilder::with_id("save", "Save")
+                .accelerator("CmdOrCtrl+S")
+                .build(app)?;
+            let save_as = MenuItemBuilder::with_id("save_as", "Save As...")
+                .accelerator("CmdOrCtrl+Shift+S")
+                .build(app)?;
+            let export_pdf = MenuItemBuilder::with_id("export_pdf", "Export as PDF...")
+                .accelerator("CmdOrCtrl+E")
+                .build(app)?;
+
+            let file_menu = SubmenuBuilder::new(app, "File")
+                .item(&new_file)
+                .separator()
+                .item(&open_file)
+                .item(&open_folder)
+                .separator()
+                .item(&save)
+                .item(&save_as)
+                .separator()
+                .item(&export_pdf)
+                .separator()
+                .item(&PredefinedMenuItem::quit(app, Some("Quit"))?)
+                .build()?;
+
+            // Build Edit menu
+            let undo = MenuItemBuilder::with_id("undo", "Undo")
+                .accelerator("CmdOrCtrl+Z")
+                .build(app)?;
+            let redo = MenuItemBuilder::with_id("redo", "Redo")
+                .accelerator("CmdOrCtrl+Shift+Z")
+                .build(app)?;
+            let cut = MenuItemBuilder::with_id("cut", "Cut")
+                .accelerator("CmdOrCtrl+X")
+                .build(app)?;
+            let copy = MenuItemBuilder::with_id("copy", "Copy")
+                .accelerator("CmdOrCtrl+C")
+                .build(app)?;
+            let paste = MenuItemBuilder::with_id("paste", "Paste")
+                .accelerator("CmdOrCtrl+V")
+                .build(app)?;
+            let select_all = MenuItemBuilder::with_id("select_all", "Select All")
+                .accelerator("CmdOrCtrl+A")
+                .build(app)?;
+            let find = MenuItemBuilder::with_id("find", "Find...")
+                .accelerator("CmdOrCtrl+F")
+                .build(app)?;
+
+            let edit_menu = SubmenuBuilder::new(app, "Edit")
+                .item(&undo)
+                .item(&redo)
+                .separator()
+                .item(&cut)
+                .item(&copy)
+                .item(&paste)
+                .separator()
+                .item(&select_all)
+                .separator()
+                .item(&find)
+                .build()?;
+
+            // Build View menu
+            let toggle_sidebar = MenuItemBuilder::with_id("toggle_sidebar", "Toggle Sidebar")
+                .accelerator("CmdOrCtrl+B")
+                .build(app)?;
+            let toggle_preview = MenuItemBuilder::with_id("toggle_preview", "Toggle Preview")
+                .accelerator("CmdOrCtrl+P")
+                .build(app)?;
+            let zoom_in = MenuItemBuilder::with_id("zoom_in", "Zoom In")
+                .accelerator("CmdOrCtrl+Plus")
+                .build(app)?;
+            let zoom_out = MenuItemBuilder::with_id("zoom_out", "Zoom Out")
+                .accelerator("CmdOrCtrl+Minus")
+                .build(app)?;
+            let zoom_reset = MenuItemBuilder::with_id("zoom_reset", "Reset Zoom")
+                .accelerator("CmdOrCtrl+0")
+                .build(app)?;
+
+            let view_menu = SubmenuBuilder::new(app, "View")
+                .item(&toggle_sidebar)
+                .item(&toggle_preview)
+                .separator()
+                .item(&zoom_in)
+                .item(&zoom_out)
+                .item(&zoom_reset)
+                .build()?;
+
+            // Build Help menu
+            let about = MenuItemBuilder::with_id("about", "About Typst PKM")
+                .build(app)?;
+
+            let help_menu = SubmenuBuilder::new(app, "Help")
+                .item(&about)
+                .build()?;
+
+            // Build main menu
+            let menu = MenuBuilder::new(app)
+                .item(&file_menu)
+                .item(&edit_menu)
+                .item(&view_menu)
+                .item(&help_menu)
+                .build()?;
+
+            app.set_menu(menu)?;
+
+            Ok(())
+        })
+        .on_menu_event(|app, event| {
+            let window = app.get_webview_window("main").unwrap();
+            let id = event.id().as_ref();
+
+            // Emit event to frontend for handling
+            let _ = window.emit("menu-event", id);
+        })
         .invoke_handler(tauri::generate_handler![
             greet,
             compile_typst,

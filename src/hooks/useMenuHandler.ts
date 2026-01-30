@@ -1,0 +1,159 @@
+import { useEffect, useCallback } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { useEditorStore } from "../stores/editorStore";
+import {
+  readFile,
+  writeFile,
+  openFileDialog,
+  openFolderDialog,
+  saveFileDialog,
+} from "../lib/tauri-api";
+
+export function useMenuHandler(
+  getEditorContent: () => string,
+  setEditorContent: (content: string) => void,
+) {
+  const {
+    currentFilePath,
+    setCurrentFilePath,
+    setVaultPath,
+    setContent,
+    setIsDirty,
+    toggleSidebar,
+    togglePreview,
+  } = useEditorStore();
+
+  const handleNewFile = useCallback(() => {
+    setEditorContent("");
+    setContent("");
+    setCurrentFilePath(null);
+    setIsDirty(false);
+  }, [setEditorContent, setContent, setCurrentFilePath, setIsDirty]);
+
+  const handleOpenFile = useCallback(async () => {
+    const path = await openFileDialog();
+    if (path) {
+      try {
+        const content = await readFile(path);
+        setEditorContent(content);
+        setContent(content);
+        setCurrentFilePath(path);
+        setIsDirty(false);
+      } catch (error) {
+        console.error("Failed to open file:", error);
+      }
+    }
+  }, [setEditorContent, setContent, setCurrentFilePath, setIsDirty]);
+
+  const handleOpenFolder = useCallback(async () => {
+    const path = await openFolderDialog();
+    if (path) {
+      setVaultPath(path);
+    }
+  }, [setVaultPath]);
+
+  const handleSave = useCallback(async () => {
+    const content = getEditorContent();
+    if (currentFilePath) {
+      try {
+        await writeFile(currentFilePath, content);
+        setContent(content);
+        setIsDirty(false);
+      } catch (error) {
+        console.error("Failed to save file:", error);
+      }
+    } else {
+      // No current file, do Save As
+      const path = await saveFileDialog();
+      if (path) {
+        try {
+          await writeFile(path, content);
+          setContent(content);
+          setCurrentFilePath(path);
+          setIsDirty(false);
+        } catch (error) {
+          console.error("Failed to save file:", error);
+        }
+      }
+    }
+  }, [
+    currentFilePath,
+    getEditorContent,
+    setContent,
+    setCurrentFilePath,
+    setIsDirty,
+  ]);
+
+  const handleSaveAs = useCallback(async () => {
+    const content = getEditorContent();
+    const path = await saveFileDialog(currentFilePath ?? undefined);
+    if (path) {
+      try {
+        await writeFile(path, content);
+        setContent(content);
+        setCurrentFilePath(path);
+        setIsDirty(false);
+      } catch (error) {
+        console.error("Failed to save file:", error);
+      }
+    }
+  }, [
+    currentFilePath,
+    getEditorContent,
+    setContent,
+    setCurrentFilePath,
+    setIsDirty,
+  ]);
+
+  useEffect(() => {
+    const unlisten = listen<string>("menu-event", (event) => {
+      const menuId = event.payload;
+
+      switch (menuId) {
+        case "new_file":
+          handleNewFile();
+          break;
+        case "open_file":
+          handleOpenFile();
+          break;
+        case "open_folder":
+          handleOpenFolder();
+          break;
+        case "save":
+          handleSave();
+          break;
+        case "save_as":
+          handleSaveAs();
+          break;
+        case "toggle_sidebar":
+          toggleSidebar();
+          break;
+        case "toggle_preview":
+          togglePreview();
+          break;
+        default:
+          console.log("Unhandled menu event:", menuId);
+      }
+    });
+
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, [
+    handleNewFile,
+    handleOpenFile,
+    handleOpenFolder,
+    handleSave,
+    handleSaveAs,
+    toggleSidebar,
+    togglePreview,
+  ]);
+
+  return {
+    handleNewFile,
+    handleOpenFile,
+    handleOpenFolder,
+    handleSave,
+    handleSaveAs,
+  };
+}

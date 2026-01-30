@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { open, save } from "@tauri-apps/plugin-dialog";
 
 export interface FileEntry {
   name: string;
@@ -22,7 +23,7 @@ export interface CompileResult {
 
 export async function compileTypst(
   source: string,
-  basePath?: string
+  basePath?: string,
 ): Promise<CompileResult> {
   return invoke<CompileResult>("compile_typst", {
     source,
@@ -40,4 +41,46 @@ export async function writeFile(path: string, content: string): Promise<void> {
 
 export async function listDirectory(path: string): Promise<FileEntry[]> {
   return invoke<FileEntry[]>("list_directory", { path });
+}
+
+export async function openFileDialog(): Promise<string | null> {
+  const result = await open({
+    multiple: false,
+    filters: [
+      { name: "Typst Files", extensions: ["typ"] },
+      { name: "All Files", extensions: ["*"] },
+    ],
+  });
+  return result as string | null;
+}
+
+export async function openFolderDialog(): Promise<string | null> {
+  const result = await open({
+    directory: true,
+    multiple: false,
+  });
+  return result as string | null;
+}
+
+export async function saveFileDialog(
+  defaultPath?: string,
+): Promise<string | null> {
+  const result = await save({
+    defaultPath,
+    filters: [
+      { name: "Typst Files", extensions: ["typ"] },
+      { name: "All Files", extensions: ["*"] },
+    ],
+  });
+  return result;
+}
+
+export async function savePdfDialog(
+  defaultPath?: string,
+): Promise<string | null> {
+  const result = await save({
+    defaultPath: defaultPath?.replace(/\.typ$/, ".pdf"),
+    filters: [{ name: "PDF Files", extensions: ["pdf"] }],
+  });
+  return result;
 }

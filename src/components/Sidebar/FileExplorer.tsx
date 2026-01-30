@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { FileEntry, listDirectory, readFile } from "../../lib/tauri-api";
 import { useEditorStore } from "../../stores/editorStore";
 import "./FileExplorer.css";
@@ -55,27 +55,29 @@ function FileTreeItem({ entry, onFileSelect }: FileTreeItemProps) {
 }
 
 export function FileExplorer() {
-  const [rootPath, setRootPath] = useState<string>("");
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const { setContent, setCurrentFilePath, setVaultPath, setIsDirty } =
+  const { vaultPath, setContent, setCurrentFilePath, setIsDirty } =
     useEditorStore();
 
-  const loadDirectory = useCallback(
-    async (path: string) => {
-      if (!path) return;
-      try {
-        setError(null);
-        const files = await listDirectory(path);
-        setEntries(files);
-        setVaultPath(path);
-      } catch (err) {
-        setError(String(err));
-        setEntries([]);
-      }
-    },
-    [setVaultPath],
-  );
+  const loadDirectory = useCallback(async (path: string) => {
+    if (!path) return;
+    try {
+      setError(null);
+      const files = await listDirectory(path);
+      setEntries(files);
+    } catch (err) {
+      setError(String(err));
+      setEntries([]);
+    }
+  }, []);
+
+  // Load directory when vaultPath changes
+  useEffect(() => {
+    if (vaultPath) {
+      loadDirectory(vaultPath);
+    }
+  }, [vaultPath, loadDirectory]);
 
   const handleFileSelect = useCallback(
     async (path: string) => {
@@ -91,28 +93,13 @@ export function FileExplorer() {
     [setContent, setCurrentFilePath, setIsDirty],
   );
 
-  const handlePathSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    loadDirectory(rootPath);
-  };
+  const folderName = vaultPath ? vaultPath.split("/").pop() : "No folder open";
 
   return (
     <div className="file-explorer">
       <div className="file-explorer-header">
-        <span className="file-explorer-title">Files</span>
+        <span className="file-explorer-title">{folderName}</span>
       </div>
-      <form className="path-input-form" onSubmit={handlePathSubmit}>
-        <input
-          type="text"
-          className="path-input"
-          placeholder="Enter vault path..."
-          value={rootPath}
-          onChange={(e) => setRootPath(e.target.value)}
-        />
-        <button type="submit" className="path-submit">
-          Open
-        </button>
-      </form>
       <div className="file-tree">
         {error ? (
           <div className="file-explorer-error">{error}</div>
@@ -126,7 +113,7 @@ export function FileExplorer() {
           ))
         ) : (
           <div className="file-explorer-empty">
-            Enter a folder path above to browse files
+            Use File → Open Folder to browse files
           </div>
         )}
       </div>

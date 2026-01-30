@@ -8,6 +8,8 @@ interface EditorState {
   compileResult: CompileResult | null;
   isCompiling: boolean;
   isDirty: boolean;
+  sidebarVisible: boolean;
+  previewVisible: boolean;
 
   setContent: (content: string) => void;
   setCurrentFilePath: (path: string | null) => void;
@@ -15,6 +17,10 @@ interface EditorState {
   setCompileResult: (result: CompileResult | null) => void;
   setIsCompiling: (isCompiling: boolean) => void;
   setIsDirty: (isDirty: boolean) => void;
+  toggleSidebar: () => void;
+  togglePreview: () => void;
+  setSidebarVisible: (visible: boolean) => void;
+  setPreviewVisible: (visible: boolean) => void;
 }
 
 export const useEditorStore = create<EditorState>((set) => ({
@@ -32,6 +38,14 @@ This is your personal knowledge management system powered by #link("https://typs
 
 Start editing this document or create a new one!
 
+== Math Support
+
+Typst supports beautiful math equations:
+
+$ integral_0^infinity e^(-x^2) dif x = sqrt(pi) / 2 $
+
+And inline math like $E = m c^2$.
+
 #lorem(50)
 `,
   currentFilePath: null,
@@ -39,6 +53,8 @@ Start editing this document or create a new one!
   compileResult: null,
   isCompiling: false,
   isDirty: false,
+  sidebarVisible: true,
+  previewVisible: true,
 
   setContent: (content) => set({ content, isDirty: true }),
   setCurrentFilePath: (path) => set({ currentFilePath: path }),
@@ -46,4 +62,10 @@ Start editing this document or create a new one!
   setCompileResult: (result) => set({ compileResult: result }),
   setIsCompiling: (isCompiling) => set({ isCompiling }),
   setIsDirty: (isDirty) => set({ isDirty }),
+  toggleSidebar: () =>
+    set((state) => ({ sidebarVisible: !state.sidebarVisible })),
+  togglePreview: () =>
+    set((state) => ({ previewVisible: !state.previewVisible })),
+  setSidebarVisible: (visible) => set({ sidebarVisible: visible }),
+  setPreviewVisible: (visible) => set({ previewVisible: visible }),
 }));

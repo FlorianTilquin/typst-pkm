@@ -2,7 +2,7 @@ use chrono::{Datelike, Local};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime};
 use typst::syntax::{FileId, Source, VirtualPath};
@@ -10,47 +10,51 @@ use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Library, World};
 
-pub struct PkmWorld {
-    library: LazyHash<Library>,
+// Embed the New Computer Modern fonts for math support
+const NEWCM_REGULAR: &[u8] = include_bytes!("../../fonts/NewCM10-Regular.otf");
+const NEWCM_BOLD: &[u8] = include_bytes!("../../fonts/NewCM10-Bold.otf");
+const NEWCM_ITALIC: &[u8] = include_bytes!("../../fonts/NewCM10-Italic.otf");
+const NEWCM_MATH: &[u8] = include_bytes!("../../fonts/NewCMMath-Regular.otf");
+
+// Global font cache - loaded once at startup
+static FONT_CACHE: OnceLock<FontCache> = OnceLock::new();
+
+struct FontCache {
     book: LazyHash<FontBook>,
     fonts: Vec<Font>,
-    main_source: Source,
-    base_path: Option<PathBuf>,
-    file_cache: Arc<Mutex<HashMap<FileId, Source>>>,
 }
 
-impl PkmWorld {
-    pub fn new(source_code: String, base_path: Option<PathBuf>) -> Self {
-        let fonts = Self::load_system_fonts();
+impl FontCache {
+    fn load() -> Self {
+        let mut fonts = Vec::new();
+
+        // Load embedded fonts first (for math support)
+        for data in [NEWCM_REGULAR, NEWCM_BOLD, NEWCM_ITALIC, NEWCM_MATH] {
+            let buffer = Bytes::new(data.to_vec());
+            for font in Font::iter(buffer) {
+                fonts.push(font);
+            }
+        }
+
+        // Then load system fonts
+        Self::load_system_fonts(&mut fonts);
+
         let book = FontBook::from_fonts(fonts.iter());
-
-        let main_id = FileId::new(None, VirtualPath::new("main.typ"));
-        let main_source = Source::new(main_id, source_code);
-
-        PkmWorld {
-            library: LazyHash::new(Library::default()),
+        FontCache {
             book: LazyHash::new(book),
             fonts,
-            main_source,
-            base_path,
-            file_cache: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
-    fn load_system_fonts() -> Vec<Font> {
-        let mut fonts = Vec::new();
-
-        // Try to load system fonts from common locations
+    fn load_system_fonts(fonts: &mut Vec<Font>) {
         let font_paths = [
             "/usr/share/fonts",
             "/usr/local/share/fonts",
             "~/.local/share/fonts",
             "~/.fonts",
-            // macOS
             "/System/Library/Fonts",
             "/Library/Fonts",
             "~/Library/Fonts",
-            // Windows
             "C:\\Windows\\Fonts",
         ];
 
@@ -58,11 +62,9 @@ impl PkmWorld {
             let expanded = shellexpand::tilde(path);
             let path = PathBuf::from(expanded.as_ref());
             if path.exists() {
-                Self::scan_font_dir(&path, &mut fonts);
+                Self::scan_font_dir(&path, fonts);
             }
         }
-
-        fonts
     }
 
     fn scan_font_dir(dir: &PathBuf, fonts: &mut Vec<Font>) {
@@ -87,13 +89,38 @@ impl PkmWorld {
     }
 }
 
+fn get_font_cache() -> &'static FontCache {
+    FONT_CACHE.get_or_init(FontCache::load)
+}
+
+pub struct PkmWorld {
+    library: LazyHash<Library>,
+    main_source: Source,
+    base_path: Option<PathBuf>,
+    file_cache: Arc<Mutex<HashMap<FileId, Source>>>,
+}
+
+impl PkmWorld {
+    pub fn new(source_code: String, base_path: Option<PathBuf>) -> Self {
+        let main_id = FileId::new(None, VirtualPath::new("main.typ"));
+        let main_source = Source::new(main_id, source_code);
+
+        PkmWorld {
+            library: LazyHash::new(Library::default()),
+            main_source,
+            base_path,
+            file_cache: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+}
+
 impl World for PkmWorld {
     fn library(&self) -> &LazyHash<Library> {
         &self.library
     }
 
     fn book(&self) -> &LazyHash<FontBook> {
-        &self.book
+        &get_font_cache().book
     }
 
     fn main(&self) -> FileId {
@@ -153,7 +180,7 @@ impl World for PkmWorld {
     }
 
     fn font(&self, index: usize) -> Option<Font> {
-        self.fonts.get(index).cloned()
+        get_font_cache().fonts.get(index).cloned()
     }
 
     fn today(&self, offset: Option<i64>) -> Option<Datetime> {

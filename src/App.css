@@ -51,3 +51,7 @@ body {
     min-width: 0;
     border-left: 1px solid #313244;
 }
+
+.editor-pane.full-width {
+    flex: 1;
+}

@@ -1,44 +1,127 @@
-import { useEffect, useRef, useCallback } from "react";
+import {
+  useEffect,
+  useRef,
+  useCallback,
+  useImperativeHandle,
+  forwardRef,
+} from "react";
 import { EditorState } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter } from "@codemirror/view";
+import {
+  EditorView,
+  keymap,
+  lineNumbers,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+} from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
+import {
+  searchKeymap,
+  highlightSelectionMatches,
+  openSearchPanel,
+} from "@codemirror/search";
 import { markdown } from "@codemirror/lang-markdown";
-import { syntaxHighlighting, defaultHighlightStyle, bracketMatching } from "@codemirror/language";
+import {
+  syntaxHighlighting,
+  defaultHighlightStyle,
+  bracketMatching,
+} from "@codemirror/language";
 import { useEditorStore } from "../../stores/editorStore";
 import { compileTypst } from "../../lib/tauri-api";
 import "./Editor.css";
 
-export function Editor() {
+export interface EditorHandle {
+  getContent: () => string;
+  setContent: (content: string) => void;
+  focus: () => void;
+  openSearch: () => void;
+}
+
+export const Editor = forwardRef<EditorHandle>((_props, ref) => {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const { content, setContent, setCompileResult, setIsCompiling, vaultPath } = useEditorStore();
+  const compileTimeoutRef = useRef<number | null>(null);
+  const contentRef = useRef<string>("");
 
-  const compile = useCallback(async (source: string) => {
-    setIsCompiling(true);
-    try {
-      const result = await compileTypst(source, vaultPath ?? undefined);
-      setCompileResult(result);
-    } catch (error) {
-      console.error("Compilation error:", error);
-      setCompileResult({
-        success: false,
-        pages: [],
-        errors: [{ message: String(error), line: null, column: null }],
-        warnings: [],
-      });
-    } finally {
-      setIsCompiling(false);
-    }
-  }, [setCompileResult, setIsCompiling, vaultPath]);
+  const {
+    content: initialContent,
+    setContent,
+    setCompileResult,
+    setIsCompiling,
+    vaultPath,
+    currentFilePath,
+  } = useEditorStore();
+
+  useImperativeHandle(ref, () => ({
+    getContent: () => contentRef.current,
+    setContent: (content: string) => {
+      contentRef.current = content;
+      if (viewRef.current) {
+        viewRef.current.dispatch({
+          changes: {
+            from: 0,
+            to: viewRef.current.state.doc.length,
+            insert: content,
+          },
+        });
+      }
+    },
+    focus: () => {
+      viewRef.current?.focus();
+    },
+    openSearch: () => {
+      if (viewRef.current) {
+        openSearchPanel(viewRef.current);
+      }
+    },
+  }));
+
+  const compile = useCallback(
+    async (source: string) => {
+      setIsCompiling(true);
+      const start = performance.now();
+      try {
+        const result = await compileTypst(source, vaultPath ?? undefined);
+        console.log(
+          `Typst compilation: ${(performance.now() - start).toFixed(0)}ms`,
+        );
+        setCompileResult(result);
+      } catch (error) {
+        console.error("Compilation error:", error);
+        setCompileResult({
+          success: false,
+          pages: [],
+          errors: [{ message: String(error), line: null, column: null }],
+          warnings: [],
+        });
+      } finally {
+        setIsCompiling(false);
+      }
+    },
+    [setCompileResult, setIsCompiling, vaultPath],
+  );
+
+  const scheduleCompile = useCallback(
+    (source: string) => {
+      if (compileTimeoutRef.current) {
+        clearTimeout(compileTimeoutRef.current);
+      }
+      compileTimeoutRef.current = window.setTimeout(() => {
+        compile(source);
+      }, 400);
+    },
+    [compile],
+  );
 
   useEffect(() => {
     if (!editorRef.current) return;
 
+    contentRef.current = initialContent;
+
     const updateListener = EditorView.updateListener.of((update) => {
       if (update.docChanged) {
         const newContent = update.state.doc.toString();
-        setContent(newContent);
+        contentRef.current = newContent;
+        scheduleCompile(newContent);
       }
     });
 
@@ -68,7 +151,7 @@ export function Editor() {
     });
 
     const startState = EditorState.create({
-      doc: content,
+      doc: initialContent,
       extensions: [
         lineNumbers(),
         highlightActiveLine(),
@@ -93,28 +176,35 @@ export function Editor() {
     viewRef.current = view;
 
     // Initial compile
-    compile(content);
+    compile(initialContent);
 
     return () => {
+      if (compileTimeoutRef.current) {
+        clearTimeout(compileTimeoutRef.current);
+      }
+      // Save content back to store on unmount
+      setContent(contentRef.current);
       view.destroy();
     };
   }, []);
 
-  // Debounced compilation on content change
+  // Update editor when file changes externally
   useEffect(() => {
-    const timer = setTimeout(() => {
-      compile(content);
-    }, 500);
+    // This effect handles loading new files
+  }, [currentFilePath]);
 
-    return () => clearTimeout(timer);
-  }, [content, compile]);
+  const fileName = currentFilePath
+    ? currentFilePath.split("/").pop() || "Untitled"
+    : "Untitled";
 
   return (
     <div className="editor-container">
       <div className="editor-header">
-        <span className="editor-title">Editor</span>
+        <span className="editor-title">{fileName}</span>
       </div>
       <div ref={editorRef} className="editor-content" />
     </div>
   );
-}
+});
+
+Editor.displayName = "Editor";
