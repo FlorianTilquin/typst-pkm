@@ -1,0 +1,32 @@
+.editor-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: #1e1e2e;
+  border-right: 1px solid #313244;
+}
+
+.editor-header {
+  display: flex;
+  align-items: center;
+  padding: 8px 16px;
+  background-color: #181825;
+  border-bottom: 1px solid #313244;
+}
+
+.editor-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #cdd6f4;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.editor-content {
+  flex: 1;
+  overflow: hidden;
+}
+
+.editor-content .cm-editor {
+  height: 100%;
+}
