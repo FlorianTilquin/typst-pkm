@@ -2,7 +2,7 @@ mod typst_compiler;
 
 use std::path::PathBuf;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder, PredefinedMenuItem};
-use tauri::Manager;
+use tauri::{Manager, Emitter};
 use typst_compiler::{compile_to_images, CompileResult};
 
 #[tauri::command]
