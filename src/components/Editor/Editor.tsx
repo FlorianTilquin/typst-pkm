@@ -27,7 +27,7 @@ import {
   typstAutocompletion,
 } from "../../lib/codemirror";
 import { useEditorStore } from "../../stores/editorStore";
-import { TemplateSelector } from "./TemplateSelector";
+import { TemplateSelector, removeTemplateImport } from "./TemplateSelector";
 import { compileTypst } from "../../lib/tauri-api";
 import "./Editor.css";
 
@@ -51,7 +51,6 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     setIsCompiling,
     vaultPath,
     currentFilePath,
-    templateContent,
   } = useEditorStore();
 
   useImperativeHandle(ref, () => ({
@@ -83,27 +82,7 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
       setIsCompiling(true);
       const start = performance.now();
       try {
-        // Apply template if one is selected
-        let sourceToCompile = source;
-        if (templateContent) {
-          // Replace placeholder with document content
-          // Supports: // CONTENT, /* CONTENT */, or #CONTENT
-          if (templateContent.includes("// CONTENT")) {
-            sourceToCompile = templateContent.replace("// CONTENT", source);
-          } else if (templateContent.includes("/* CONTENT */")) {
-            sourceToCompile = templateContent.replace("/* CONTENT */", source);
-          } else if (templateContent.includes("#CONTENT")) {
-            sourceToCompile = templateContent.replace("#CONTENT", source);
-          } else {
-            // If no placeholder, prepend template (as styling rules)
-            sourceToCompile = templateContent + "\n\n" + source;
-          }
-        }
-
-        const result = await compileTypst(
-          sourceToCompile,
-          vaultPath ?? undefined,
-        );
+        const result = await compileTypst(source, vaultPath ?? undefined);
         console.log(
           `Typst compilation: ${(performance.now() - start).toFixed(0)}ms`,
         );
@@ -120,7 +99,7 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
         setIsCompiling(false);
       }
     },
-    [setCompileResult, setIsCompiling, vaultPath, templateContent],
+    [setCompileResult, setIsCompiling, vaultPath],
   );
 
   const scheduleCompile = useCallback(
@@ -134,6 +113,44 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     },
     [compile],
   );
+
+  // Update editor content programmatically
+  const updateEditorContent = useCallback(
+    (newContent: string) => {
+      contentRef.current = newContent;
+      if (viewRef.current) {
+        viewRef.current.dispatch({
+          changes: {
+            from: 0,
+            to: viewRef.current.state.doc.length,
+            insert: newContent,
+          },
+        });
+      }
+      scheduleCompile(newContent);
+    },
+    [scheduleCompile],
+  );
+
+  // Handle template insertion
+  const handleInsertTemplate = useCallback(
+    (importLines: string) => {
+      const content = contentRef.current;
+      // Remove any existing template import first
+      const cleanContent = removeTemplateImport(content);
+      // Add new template import at the beginning
+      const newContent = importLines + cleanContent;
+      updateEditorContent(newContent);
+    },
+    [updateEditorContent],
+  );
+
+  // Handle template removal
+  const handleRemoveTemplate = useCallback(() => {
+    const content = contentRef.current;
+    const newContent = removeTemplateImport(content);
+    updateEditorContent(newContent);
+  }, [updateEditorContent]);
 
   useEffect(() => {
     if (!editorRef.current) return;
@@ -234,13 +251,6 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     }
   }, [initialContent, compile]);
 
-  // Recompile when template changes
-  useEffect(() => {
-    if (viewRef.current) {
-      compile(contentRef.current);
-    }
-  }, [templateContent, compile]);
-
   const fileName = currentFilePath
     ? currentFilePath.split("/").pop() || "Untitled"
     : "Untitled";
@@ -249,7 +259,11 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     <div className="editor-container">
       <div className="editor-header">
         <span className="editor-title">{fileName}</span>
-        <TemplateSelector />
+        <TemplateSelector
+          onInsertTemplate={handleInsertTemplate}
+          onRemoveTemplate={handleRemoveTemplate}
+          documentContent={contentRef.current}
+        />
       </div>
       <div ref={editorRef} className="editor-content" />
     </div>

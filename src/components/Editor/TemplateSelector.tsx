@@ -1,29 +1,56 @@
-import { useEffect, useCallback, useRef } from "react";
+import { useEffect, useCallback } from "react";
 import { useEditorStore } from "../../stores/editorStore";
-import {
-  listTemplates,
-  readTemplate,
-  getDocumentTemplate,
-  setDocumentTemplate,
-  TemplateInfo,
-} from "../../lib/tauri-api";
+import { listTemplates, TemplateInfo } from "../../lib/tauri-api";
 import "./TemplateSelector.css";
 
-export function TemplateSelector() {
-  const {
-    vaultPath,
-    currentFilePath,
-    templates,
-    selectedTemplate,
-    indexVersion,
-    setTemplates,
-    setSelectedTemplate,
-    setTemplateContent,
-  } = useEditorStore();
+// Generates the import/show line for a template
+function generateTemplateImport(
+  templatePath: string,
+  vaultPath: string,
+): string {
+  // Convert absolute path to relative path from vault
+  let relativePath = templatePath;
+  if (templatePath.startsWith(vaultPath)) {
+    relativePath = templatePath.slice(vaultPath.length);
+    if (relativePath.startsWith("/")) {
+      relativePath = relativePath.slice(1);
+    }
+  }
+  return `#import "${relativePath}": apply\n#show: apply\n`;
+}
 
-  const isLoadingPreference = useRef(false);
+// Regex to detect existing template import pattern
+const TEMPLATE_IMPORT_REGEX =
+  /^#import\s+"([^"]+)":\s*(\w+)\s*\n#show:\s*\2\s*\n/;
 
-  // Load templates when vault is initialized (indexVersion changes after initVault completes)
+// Extract current template path from document content
+function detectTemplateInDocument(content: string): string | null {
+  const match = content.match(TEMPLATE_IMPORT_REGEX);
+  if (match) {
+    return match[1]; // Return the path from the import
+  }
+  return null;
+}
+
+// Remove existing template import from content
+function removeTemplateImport(content: string): string {
+  return content.replace(TEMPLATE_IMPORT_REGEX, "");
+}
+
+export interface TemplateSelectorProps {
+  onInsertTemplate: (importLines: string) => void;
+  onRemoveTemplate: () => void;
+  documentContent: string;
+}
+
+export function TemplateSelector({
+  onInsertTemplate,
+  onRemoveTemplate,
+  documentContent,
+}: TemplateSelectorProps) {
+  const { vaultPath, templates, indexVersion, setTemplates } = useEditorStore();
+
+  // Load templates when vault is initialized
   useEffect(() => {
     async function loadTemplates() {
       if (!vaultPath) {
@@ -43,97 +70,46 @@ export function TemplateSelector() {
     loadTemplates();
   }, [vaultPath, indexVersion, setTemplates]);
 
-  // Track the last loaded file path to avoid re-running on template list changes
-  const lastLoadedFileRef = useRef<string | null>(null);
-
-  // Load saved template preference when document changes
-  useEffect(() => {
-    async function loadSavedTemplate() {
-      // Only load if we have a file path and it's different from last loaded
-      if (!currentFilePath || templates.length === 0) {
-        return;
-      }
-
-      // Skip if we already loaded for this file
-      if (lastLoadedFileRef.current === currentFilePath) {
-        return;
-      }
-
-      lastLoadedFileRef.current = currentFilePath;
-      isLoadingPreference.current = true;
-
-      try {
-        const savedTemplatePath = await getDocumentTemplate(currentFilePath);
-
-        if (savedTemplatePath) {
-          const template = templates.find((t) => t.path === savedTemplatePath);
-          if (template) {
-            const content = await readTemplate(savedTemplatePath);
-            setSelectedTemplate(template);
-            setTemplateContent(content);
-          } else {
-            // Template no longer exists, but don't reset current selection
-            console.warn("Saved template no longer exists:", savedTemplatePath);
-          }
-        }
-        // If no saved preference, keep current selection (don't reset)
-      } catch (error) {
-        console.error("Failed to load saved template:", error);
-      } finally {
-        isLoadingPreference.current = false;
+  // Detect current template from document content
+  const currentTemplatePath = detectTemplateInDocument(documentContent);
+  const currentTemplate = templates.find((t) => {
+    if (!vaultPath) return false;
+    let relativePath = t.path;
+    if (t.path.startsWith(vaultPath)) {
+      relativePath = t.path.slice(vaultPath.length);
+      if (relativePath.startsWith("/")) {
+        relativePath = relativePath.slice(1);
       }
     }
-
-    loadSavedTemplate();
-  }, [currentFilePath, templates, setSelectedTemplate, setTemplateContent]);
+    return relativePath === currentTemplatePath;
+  });
 
   // Handle template selection change
   const handleTemplateChange = useCallback(
-    async (e: React.ChangeEvent<HTMLSelectElement>) => {
+    (e: React.ChangeEvent<HTMLSelectElement>) => {
       const templatePath = e.target.value;
 
       if (!templatePath) {
-        // "None" selected
-        setSelectedTemplate(null);
-        setTemplateContent(null);
-
-        // Save preference
-        if (currentFilePath && !isLoadingPreference.current) {
-          try {
-            await setDocumentTemplate(currentFilePath, null);
-          } catch (error) {
-            console.error("Failed to save template preference:", error);
-          }
-        }
+        // "None" selected - remove template import
+        onRemoveTemplate();
         return;
       }
 
       const template = templates.find((t) => t.path === templatePath);
-      if (!template) return;
+      if (!template || !vaultPath) return;
 
-      try {
-        const content = await readTemplate(templatePath);
-        setSelectedTemplate(template);
-        setTemplateContent(content);
-
-        // Save preference
-        if (currentFilePath && !isLoadingPreference.current) {
-          await setDocumentTemplate(currentFilePath, templatePath);
-        }
-      } catch (error) {
-        console.error("Failed to load template content:", error);
-      }
+      const importLines = generateTemplateImport(template.path, vaultPath);
+      onInsertTemplate(importLines);
     },
-    [templates, currentFilePath, setSelectedTemplate, setTemplateContent],
+    [templates, vaultPath, onInsertTemplate, onRemoveTemplate],
   );
 
-  // Always show the selector (with appropriate message if no templates)
   return (
     <div className="template-selector">
       <label htmlFor="template-select">Template:</label>
       <select
         id="template-select"
-        value={selectedTemplate?.path ?? ""}
+        value={currentTemplate?.path ?? ""}
         onChange={handleTemplateChange}
         disabled={templates.length === 0 && !vaultPath}
       >
@@ -155,3 +131,6 @@ export function TemplateSelector() {
     </div>
   );
 }
+
+// Export utilities for use in Editor
+export { removeTemplateImport, detectTemplateInDocument };

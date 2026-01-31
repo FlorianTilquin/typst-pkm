@@ -12,10 +12,8 @@ interface EditorState {
   previewVisible: boolean;
   indexVersion: number;
 
-  // Template state
+  // Template list (available templates in vault)
   templates: TemplateInfo[];
-  selectedTemplate: TemplateInfo | null;
-  templateContent: string | null;
 
   setContent: (content: string) => void;
   setCurrentFilePath: (path: string | null) => void;
@@ -31,8 +29,6 @@ interface EditorState {
 
   // Template actions
   setTemplates: (templates: TemplateInfo[]) => void;
-  setSelectedTemplate: (template: TemplateInfo | null) => void;
-  setTemplateContent: (content: string | null) => void;
 }
 
 export const useEditorStore = create<EditorState>((set) => ({
@@ -69,10 +65,8 @@ And inline math like $E = m c^2$.
   previewVisible: true,
   indexVersion: 0,
 
-  // Template state
+  // Template list
   templates: [],
-  selectedTemplate: null,
-  templateContent: null,
 
   setContent: (content) => set({ content, isDirty: true }),
   setCurrentFilePath: (path) => set({ currentFilePath: path }),
@@ -91,6 +85,4 @@ And inline math like $E = m c^2$.
 
   // Template actions
   setTemplates: (templates) => set({ templates }),
-  setSelectedTemplate: (template) => set({ selectedTemplate: template }),
-  setTemplateContent: (content) => set({ templateContent: content }),
 }));
