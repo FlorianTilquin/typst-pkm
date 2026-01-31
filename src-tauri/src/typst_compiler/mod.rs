@@ -9,6 +9,12 @@ use typst_render::render;
 pub use world::PkmWorld;
 
 #[derive(Debug, Clone, serde::Serialize)]
+pub struct PdfExportResult {
+    pub success: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct CompileError {
     pub message: String,
     pub line: Option<usize>,
@@ -73,6 +79,53 @@ pub fn compile_to_images(source_code: &str, base_path: Option<PathBuf>) -> Compi
                 pages: vec![],
                 errors: errs,
                 warnings,
+            }
+        }
+    }
+}
+
+pub fn compile_to_pdf(source_code: &str, base_path: Option<PathBuf>, output_path: &PathBuf) -> PdfExportResult {
+    let world = PkmWorld::new(source_code.to_string(), base_path);
+
+    let result = typst::compile::<PagedDocument>(&world);
+
+    match result.output {
+        Ok(document) => {
+            match typst_pdf::pdf(&document, &typst_pdf::PdfOptions::default()) {
+                Ok(pdf_bytes) => {
+                    match std::fs::write(output_path, pdf_bytes) {
+                        Ok(_) => PdfExportResult {
+                            success: true,
+                            error: None,
+                        },
+                        Err(e) => PdfExportResult {
+                            success: false,
+                            error: Some(format!("Failed to write PDF: {}", e)),
+                        },
+                    }
+                }
+                Err(pdf_errors) => {
+                    let error_messages: Vec<String> = pdf_errors
+                        .iter()
+                        .map(|e| e.message.to_string())
+                        .collect();
+
+                    PdfExportResult {
+                        success: false,
+                        error: Some(format!("PDF generation errors: {}", error_messages.join(", "))),
+                    }
+                }
+            }
+        }
+        Err(errors) => {
+            let error_messages: Vec<String> = errors
+                .iter()
+                .map(|e| e.message.to_string())
+                .collect();
+
+            PdfExportResult {
+                success: false,
+                error: Some(format!("Compilation errors: {}", error_messages.join(", "))),
             }
         }
     }

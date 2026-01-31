@@ -182,3 +182,22 @@ export async function searchDocuments(
     limit: limit ?? null,
   });
 }
+
+// PDF Export API
+
+export interface PdfExportResult {
+  success: boolean;
+  error: string | null;
+}
+
+export async function exportPdf(
+  source: string,
+  basePath: string | null,
+  outputPath: string,
+): Promise<PdfExportResult> {
+  return invoke<PdfExportResult>("export_pdf", {
+    source,
+    basePath,
+    outputPath,
+  });
+}

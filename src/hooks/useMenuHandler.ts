@@ -7,6 +7,8 @@ import {
   openFileDialog,
   openFolderDialog,
   saveFileDialog,
+  savePdfDialog,
+  exportPdf,
 } from "../lib/tauri-api";
 
 export function useMenuHandler(
@@ -16,6 +18,7 @@ export function useMenuHandler(
   const {
     currentFilePath,
     setCurrentFilePath,
+    vaultPath,
     setVaultPath,
     setContent,
     setIsDirty,
@@ -105,6 +108,25 @@ export function useMenuHandler(
     setIsDirty,
   ]);
 
+  const handleExportPdf = useCallback(async () => {
+    const content = getEditorContent();
+    const defaultPath = currentFilePath?.replace(/\.typ$/, ".pdf");
+    const outputPath = await savePdfDialog(defaultPath);
+
+    if (outputPath) {
+      try {
+        const result = await exportPdf(content, vaultPath, outputPath);
+        if (!result.success) {
+          console.error("PDF export failed:", result.error);
+          alert(`PDF export failed: ${result.error}`);
+        }
+      } catch (error) {
+        console.error("Failed to export PDF:", error);
+        alert(`Failed to export PDF: ${error}`);
+      }
+    }
+  }, [currentFilePath, getEditorContent, vaultPath]);
+
   useEffect(() => {
     const unlisten = listen<string>("menu-event", (event) => {
       const menuId = event.payload;
@@ -124,6 +146,9 @@ export function useMenuHandler(
           break;
         case "save_as":
           handleSaveAs();
+          break;
+        case "export_pdf":
+          handleExportPdf();
           break;
         case "toggle_sidebar":
           toggleSidebar();
@@ -145,6 +170,7 @@ export function useMenuHandler(
     handleOpenFolder,
     handleSave,
     handleSaveAs,
+    handleExportPdf,
     toggleSidebar,
     togglePreview,
   ]);
@@ -155,5 +181,6 @@ export function useMenuHandler(
     handleOpenFolder,
     handleSave,
     handleSaveAs,
+    handleExportPdf,
   };
 }

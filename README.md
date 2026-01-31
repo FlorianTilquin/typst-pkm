@@ -206,10 +206,11 @@ pnpm test
 
 - [x] Phase 1: Foundation (MVP) - Editor, preview, file explorer
 - [x] Phase 2: Knowledge Management - Links, tags, search, backlinks
-- [ ] Phase 3: Advanced Editor - Typst syntax highlighting, autocomplete
-- [ ] Phase 4: Visualization - Knowledge graph, outline panel
-- [ ] Phase 5: Export - PDF export, HTML export
-- [ ] Phase 6: React Integration - Interactive components in documents
+- [x] Phase 3: PDF Export - Export documents to PDF
+- [ ] Phase 4: Advanced Editor - Typst syntax highlighting, autocomplete
+- [ ] Phase 5: Visualization - Knowledge graph, outline panel
+- [ ] Phase 6: HTML Export & Publishing
+- [ ] Phase 7: React Integration - Interactive components in documents
 
 See [PROGRESS.md](PROGRESS.md) for detailed progress tracking.
 

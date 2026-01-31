@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder, PredefinedMenuItem};
 use tauri::{Manager, Emitter, State};
-use typst_compiler::{compile_to_images, CompileResult};
+use typst_compiler::{compile_to_images, compile_to_pdf, CompileResult, PdfExportResult};
 use database::{Database, Document, DocumentRepository, LinkRepository, TagRepository};
 use parser::parse_document;
 use search::{SearchEngine, SearchResult};
@@ -27,6 +27,13 @@ fn greet(name: &str) -> String {
 fn compile_typst(source: &str, base_path: Option<String>) -> CompileResult {
     let base = base_path.map(PathBuf::from);
     compile_to_images(source, base)
+}
+
+#[tauri::command]
+fn export_pdf(source: &str, base_path: Option<String>, output_path: &str) -> PdfExportResult {
+    let base = base_path.map(PathBuf::from);
+    let output = PathBuf::from(output_path);
+    compile_to_pdf(source, base, &output)
 }
 
 #[tauri::command]
@@ -520,6 +527,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             compile_typst,
+            export_pdf,
             read_file,
             write_file,
             list_directory,

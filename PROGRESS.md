@@ -4,7 +4,7 @@ Last Updated: 2026-01-31
 
 ---
 
-## Current Status: Phase 2 Complete → Ready for Phase 3
+## Current Status: Phase 3 Complete → Ready for Phase 4
 
 ---
 
@@ -15,7 +15,7 @@ Last Updated: 2026-01-31
 | Set up Tauri project structure | ✅ Done | Tauri 2 + React 19 + TypeScript |
 | Integrate Typst compiler in Rust backend | ✅ Done | typst 0.13, renders to PNG at 2.0 scale |
 | Create basic file explorer UI | ✅ Done | Tree view with folder expansion |
-| Implement CodeMirror editor with basic Typst highlighting | ✅ Done | Using Markdown fallback (Typst grammar is Phase 3) |
+| Implement CodeMirror editor with basic Typst highlighting | ✅ Done | Using Markdown fallback (Typst grammar deferred) |
 | Build live preview panel (render to PNG/SVG) | ✅ Done | PNG rendering with base64 data URLs |
 | Implement document CRUD operations | ✅ Done | New, Open, Save, Save As |
 | Add basic settings (vault path, theme) | ✅ Done | Catppuccin dark theme, vault path in store |
@@ -45,7 +45,7 @@ Last Updated: 2026-01-31
 | Build full-text search with Tantivy | ✅ Done | Indexes title and content, returns snippets |
 | Implement tag extraction and tag view | ✅ Done | TagsPanel shows all tags with document counts |
 | Add unlinked mentions detection | ⚠️ Partial | Link resolution implemented, UI pending |
-| Create daily notes feature | ⬜ Deferred | Moved to Phase 3 |
+| Create daily notes feature | ⬜ Deferred | Moved to later phase |
 
 ### Phase 2 Deliverables
 - [x] SQLite database for document metadata (rusqlite)
@@ -57,27 +57,24 @@ Last Updated: 2026-01-31
 - [x] Search panel with query input and results
 - [x] Automatic vault indexing on folder open
 
-### New Backend Modules (Phase 2)
-- `src-tauri/src/database/` - SQLite operations
-  - `schema.rs` - Database initialization and schema
-  - `documents.rs` - Document CRUD and queries
-  - `links.rs` - Link management and backlinks
-  - `tags.rs` - Tag extraction and queries
-- `src-tauri/src/parser/` - Document parsing
-  - `links.rs` - Wiki-link regex parser
-  - `tags.rs` - Tag extraction with Typst builtin filtering
-  - `title.rs` - Title extraction from headings
-- `src-tauri/src/search/` - Full-text search
-  - `mod.rs` - Tantivy search engine integration
+---
 
-### New Frontend Components (Phase 2)
-- `src/components/Sidebar/SearchPanel.tsx` - Full-text search UI
-- `src/components/Sidebar/BacklinksPanel.tsx` - Incoming links display
-- `src/components/Sidebar/TagsPanel.tsx` - Tag browser with counts
+## Phase 3: PDF Export - COMPLETE ✅
+
+| Task | Status | Notes |
+|------|--------|-------|
+| Implement PDF export command | ✅ Done | Uses typst-pdf crate |
+| Add export dialog | ✅ Done | Save dialog with .pdf filter |
+| Wire up menu handler | ✅ Done | Ctrl+E shortcut |
+
+### Phase 3 Deliverables
+- [x] PDF export via File → Export as PDF (Ctrl+E)
+- [x] Proper error handling for compilation failures
+- [x] Default filename based on current document
 
 ---
 
-## Phase 3: Advanced Editor Features - NOT STARTED ⬜
+## Phase 4: Advanced Editor Features - NOT STARTED ⬜
 
 | Task | Status | Notes |
 |------|--------|-------|
@@ -89,11 +86,11 @@ Last Updated: 2026-01-31
 | Create command palette | ⬜ Todo | |
 | Implement find & replace | ⬜ Todo | |
 | Add minimap | ⬜ Todo | |
-| Daily notes feature | ⬜ Todo | Moved from Phase 2 |
+| Daily notes feature | ⬜ Todo | |
 
 ---
 
-## Phase 4: Visualization & Navigation - NOT STARTED ⬜
+## Phase 5: Visualization & Navigation - NOT STARTED ⬜
 
 | Task | Status | Notes |
 |------|--------|-------|
@@ -106,11 +103,10 @@ Last Updated: 2026-01-31
 
 ---
 
-## Phase 5: Export & Publishing - NOT STARTED ⬜
+## Phase 6: HTML Export & Publishing - NOT STARTED ⬜
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Implement PDF export | ⬜ Todo | Typst native support |
 | Build HTML export pipeline | ⬜ Todo | |
 | Create export settings UI | ⬜ Todo | |
 | Add batch export (multiple docs) | ⬜ Todo | |
@@ -118,7 +114,7 @@ Last Updated: 2026-01-31
 
 ---
 
-## Phase 6: React Integration (Future) - NOT STARTED ⬜
+## Phase 7: React Integration (Future) - NOT STARTED ⬜
 
 | Task | Status | Notes |
 |------|--------|-------|
@@ -133,7 +129,7 @@ Last Updated: 2026-01-31
 
 ---
 
-## Phase 7: Polish & Ecosystem - NOT STARTED ⬜
+## Phase 8: Polish & Ecosystem - NOT STARTED ⬜
 
 | Task | Status | Notes |
 |------|--------|-------|
@@ -157,11 +153,12 @@ Last Updated: 2026-01-31
 | State Management | Zustand | ✅ Zustand 5 |
 | Editor | CodeMirror 6 | ✅ Implemented |
 | Typst Integration | typst crate | ✅ typst 0.13 |
+| PDF Export | typst-pdf | ✅ typst-pdf 0.13 |
 | Database | SQLite + rusqlite | ✅ rusqlite 0.32 |
 | Full-text Search | Tantivy | ✅ tantivy 0.22 |
-| File Watching | notify crate | ⬜ Phase 3 |
+| File Watching | notify crate | ⬜ Phase 4 |
 | Styling | Tailwind CSS | ⚠️ Custom CSS (Catppuccin) |
-| Graph Visualization | D3.js / react-force-graph | ⬜ Phase 4 |
+| Graph Visualization | D3.js / react-force-graph | ⬜ Phase 5 |
 
 ---
 
@@ -185,12 +182,12 @@ typst-pkm/
 │   │   └── Sidebar/
 │   │       ├── FileExplorer.tsx
 │   │       ├── FileExplorer.css
-│   │       ├── SearchPanel.tsx      # NEW
-│   │       ├── SearchPanel.css      # NEW
-│   │       ├── BacklinksPanel.tsx   # NEW
-│   │       ├── BacklinksPanel.css   # NEW
-│   │       ├── TagsPanel.tsx        # NEW
-│   │       └── TagsPanel.css        # NEW
+│   │       ├── SearchPanel.tsx
+│   │       ├── SearchPanel.css
+│   │       ├── BacklinksPanel.tsx
+│   │       ├── BacklinksPanel.css
+│   │       ├── TagsPanel.tsx
+│   │       └── TagsPanel.css
 │   ├── hooks/
 │   │   └── useMenuHandler.ts
 │   └── lib/
@@ -203,18 +200,18 @@ typst-pkm/
 │   │   ├── typst_compiler/
 │   │   │   ├── mod.rs
 │   │   │   └── world.rs
-│   │   ├── database/             # NEW - Phase 2
+│   │   ├── database/
 │   │   │   ├── mod.rs
 │   │   │   ├── schema.rs
 │   │   │   ├── documents.rs
 │   │   │   ├── links.rs
 │   │   │   └── tags.rs
-│   │   ├── parser/               # NEW - Phase 2
+│   │   ├── parser/
 │   │   │   ├── mod.rs
 │   │   │   ├── links.rs
 │   │   │   ├── tags.rs
 │   │   │   └── title.rs
-│   │   └── search/               # NEW - Phase 2
+│   │   └── search/
 │   │       └── mod.rs
 │   ├── fonts/
 │   ├── Cargo.toml
@@ -238,7 +235,7 @@ typst-pkm/
 - `write_file(path, content)` - Write file contents
 - `list_directory(path)` - List directory entries
 
-### Phase 2 Commands (NEW)
+### Phase 2 Commands
 - `init_vault(vault_path)` - Initialize vault database and search index
 - `index_vault()` - Index all documents in vault
 - `get_all_documents()` - Get all indexed documents
@@ -248,16 +245,19 @@ typst-pkm/
 - `get_graph_data()` - Get nodes and edges for knowledge graph
 - `search_documents(query, limit)` - Full-text search
 
+### Phase 3 Commands
+- `export_pdf(source, base_path, output_path)` - Export document to PDF
+
 ---
 
 ## Next Steps
 
-1. **Phase 3 Priority Tasks:**
+1. **Phase 4 Priority Tasks:**
    - Implement Typst-specific syntax highlighting
    - Add autocomplete for wiki-links (`[[`)
    - Create command palette (Ctrl+Shift+P)
    - Add daily notes feature
 
-2. **Phase 4 Priority Tasks:**
+2. **Phase 5 Priority Tasks:**
    - Implement knowledge graph visualization
    - Add outline/TOC panel
