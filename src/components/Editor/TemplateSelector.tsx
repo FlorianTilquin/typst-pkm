@@ -15,6 +15,7 @@ export function TemplateSelector() {
     currentFilePath,
     templates,
     selectedTemplate,
+    indexVersion,
     setTemplates,
     setSelectedTemplate,
     setTemplateContent,
@@ -22,7 +23,7 @@ export function TemplateSelector() {
 
   const isLoadingPreference = useRef(false);
 
-  // Load templates when vault changes
+  // Load templates when vault is initialized (indexVersion changes after initVault completes)
   useEffect(() => {
     async function loadTemplates() {
       if (!vaultPath) {
@@ -40,7 +41,7 @@ export function TemplateSelector() {
     }
 
     loadTemplates();
-  }, [vaultPath, setTemplates]);
+  }, [vaultPath, indexVersion, setTemplates]);
 
   // Load saved template preference when document changes
   useEffect(() => {
