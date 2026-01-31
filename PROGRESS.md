@@ -4,7 +4,7 @@ Last Updated: 2026-01-31
 
 ---
 
-## Current Status: Phase 4 In Progress (Typst features complete)
+## Current Status: Phase 4bis Next → Template Selection
 
 ---
 
@@ -74,25 +74,36 @@ Last Updated: 2026-01-31
 
 ---
 
-## Phase 4: Advanced Editor Features - IN PROGRESS 🔄
+## Phase 4: Advanced Editor Features - COMPLETE ✅
 
 | Task | Status | Notes |
 |------|--------|-------|
 | Typst syntax highlighting | ✅ Done | StreamLanguage-based with Catppuccin colors |
 | Autocomplete for Typst functions | ✅ Done | 80+ functions with docs |
 | Autocomplete for document links | ✅ Done | [[wiki-link]] completion |
-| Implement Vim keybindings (optional) | ⬜ Todo | |
-| Add split editor views | ⬜ Todo | |
-| Create command palette | ⬜ Todo | |
-| Implement find & replace | ⬜ Todo | Already has Ctrl+F via CodeMirror |
-| Add minimap | ⬜ Todo | |
-| Daily notes feature | ⬜ Todo | |
 
-### Phase 4 Deliverables (Typst-focused)
+### Phase 4 Deliverables
 - [x] Typst syntax highlighting (keywords, functions, strings, numbers, comments, headings, links)
 - [x] Autocomplete for Typst functions with documentation
 - [x] Autocomplete for wiki-links with document list
 - [x] Bracket auto-closing
+
+---
+
+## Phase 4bis: Template Selection - NOT STARTED ⬜
+
+| Task | Status | Notes |
+|------|--------|-------|
+| Scan vault for template files | ⬜ Todo | Look for `templates/` folder or `*.template.typ` |
+| Create template selector UI | ⬜ Todo | Dropdown or panel to pick template |
+| Apply template to preview on-the-fly | ⬜ Todo | Wrap document content with template |
+| Remember last used template per document | ⬜ Todo | Store in document metadata or separate config |
+
+### Phase 4bis Deliverables
+- [ ] Template discovery from vault folder
+- [ ] UI to select/switch templates
+- [ ] Live preview with selected template applied
+- [ ] Template preference persistence
 
 ---
 
@@ -105,7 +116,6 @@ Last Updated: 2026-01-31
 | Add graph filtering (by tag, folder) | ⬜ Todo | |
 | Create outline/TOC panel from document headings | ⬜ Todo | |
 | Add breadcrumb navigation | ⬜ Todo | |
-| Implement "random note" feature | ⬜ Todo | |
 
 ---
 
@@ -143,10 +153,23 @@ Last Updated: 2026-01-31
 | Add keyboard shortcut customization | ⬜ Todo | |
 | Create onboarding flow | ⬜ Todo | |
 | Build template gallery | ⬜ Todo | |
-| Add sync capabilities (optional) | ⬜ Todo | |
 | Performance optimization | ⬜ Todo | |
 | Accessibility audit and fixes | ⬜ Todo | |
 | Cross-platform testing (Win/Mac/Linux) | ⬜ Todo | |
+
+---
+
+## Phase 9: Optional Extras - NOT STARTED ⬜
+
+| Task | Status | Notes |
+|------|--------|-------|
+| Daily notes feature | ⬜ Todo | Auto-create dated notes with templates |
+| Split editor views | ⬜ Todo | Side-by-side editing |
+| Command palette | ⬜ Todo | Ctrl+Shift+P searchable commands |
+| Vim keybindings | ⬜ Todo | Optional modal editing |
+| Minimap | ⬜ Todo | Code overview sidebar |
+| Random note | ⬜ Todo | Jump to random document |
+| Sync capabilities | ⬜ Todo | Cloud sync |
 
 ---
 
