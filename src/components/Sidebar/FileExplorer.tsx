@@ -1,6 +1,15 @@
 import { useState, useCallback, useEffect } from "react";
-import { FileEntry, listDirectory, readFile } from "../../lib/tauri-api";
+import {
+  FileEntry,
+  listDirectory,
+  readFile,
+  initVault,
+  indexVault,
+} from "../../lib/tauri-api";
 import { useEditorStore } from "../../stores/editorStore";
+import { SearchPanel } from "./SearchPanel";
+import { BacklinksPanel } from "./BacklinksPanel";
+import { TagsPanel } from "./TagsPanel";
 import "./FileExplorer.css";
 
 interface FileTreeItemProps {
@@ -57,8 +66,14 @@ function FileTreeItem({ entry, onFileSelect }: FileTreeItemProps) {
 export function FileExplorer() {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const { vaultPath, setContent, setCurrentFilePath, setIsDirty } =
-    useEditorStore();
+  const [indexStatus, setIndexStatus] = useState<string | null>(null);
+  const {
+    vaultPath,
+    setContent,
+    setCurrentFilePath,
+    setIsDirty,
+    incrementIndexVersion,
+  } = useEditorStore();
 
   const loadDirectory = useCallback(async (path: string) => {
     if (!path) return;
@@ -72,12 +87,36 @@ export function FileExplorer() {
     }
   }, []);
 
-  // Load directory when vaultPath changes
+  // Initialize vault and index when vaultPath changes
   useEffect(() => {
-    if (vaultPath) {
+    async function initAndIndex() {
+      if (!vaultPath) return;
+
+      try {
+        await initVault(vaultPath);
+        setIndexStatus("Indexing...");
+
+        const result = await indexVault();
+        if (result.errors.length > 0) {
+          console.warn("Indexing errors:", result.errors);
+        }
+        setIndexStatus(`Indexed ${result.indexed} documents`);
+
+        // Signal that indexing is complete so panels can refresh
+        incrementIndexVersion();
+
+        // Clear status after a moment
+        setTimeout(() => setIndexStatus(null), 2000);
+      } catch (err) {
+        console.error("Failed to initialize vault:", err);
+        setIndexStatus(null);
+      }
+
       loadDirectory(vaultPath);
     }
-  }, [vaultPath, loadDirectory]);
+
+    initAndIndex();
+  }, [vaultPath, loadDirectory, incrementIndexVersion]);
 
   const handleFileSelect = useCallback(
     async (path: string) => {
@@ -99,6 +138,7 @@ export function FileExplorer() {
     <div className="file-explorer">
       <div className="file-explorer-header">
         <span className="file-explorer-title">{folderName}</span>
+        {indexStatus && <span className="index-status">{indexStatus}</span>}
       </div>
       <div className="file-tree">
         {error ? (
@@ -117,6 +157,10 @@ export function FileExplorer() {
           </div>
         )}
       </div>
+
+      <SearchPanel onOpenFile={handleFileSelect} />
+      <BacklinksPanel onOpenFile={handleFileSelect} />
+      <TagsPanel onOpenFile={handleFileSelect} />
     </div>
   );
 }

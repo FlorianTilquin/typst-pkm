@@ -10,6 +10,7 @@ interface EditorState {
   isDirty: boolean;
   sidebarVisible: boolean;
   previewVisible: boolean;
+  indexVersion: number;
 
   setContent: (content: string) => void;
   setCurrentFilePath: (path: string | null) => void;
@@ -21,6 +22,7 @@ interface EditorState {
   togglePreview: () => void;
   setSidebarVisible: (visible: boolean) => void;
   setPreviewVisible: (visible: boolean) => void;
+  incrementIndexVersion: () => void;
 }
 
 export const useEditorStore = create<EditorState>((set) => ({
@@ -55,6 +57,7 @@ And inline math like $E = m c^2$.
   isDirty: false,
   sidebarVisible: true,
   previewVisible: true,
+  indexVersion: 0,
 
   setContent: (content) => set({ content, isDirty: true }),
   setCurrentFilePath: (path) => set({ currentFilePath: path }),
@@ -68,4 +71,6 @@ And inline math like $E = m c^2$.
     set((state) => ({ previewVisible: !state.previewVisible })),
   setSidebarVisible: (visible) => set({ sidebarVisible: visible }),
   setPreviewVisible: (visible) => set({ previewVisible: visible }),
+  incrementIndexVersion: () =>
+    set((state) => ({ indexVersion: state.indexVersion + 1 })),
 }));

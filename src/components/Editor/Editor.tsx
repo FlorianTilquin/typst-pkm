@@ -188,10 +188,21 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     };
   }, []);
 
-  // Update editor when file changes externally
+  // Update editor when content changes externally (e.g., opening a new file)
   useEffect(() => {
-    // This effect handles loading new files
-  }, [currentFilePath]);
+    if (viewRef.current && initialContent !== contentRef.current) {
+      contentRef.current = initialContent;
+      viewRef.current.dispatch({
+        changes: {
+          from: 0,
+          to: viewRef.current.state.doc.length,
+          insert: initialContent,
+        },
+      });
+      // Compile the new content
+      compile(initialContent);
+    }
+  }, [initialContent, compile]);
 
   const fileName = currentFilePath
     ? currentFilePath.split("/").pop() || "Untitled"

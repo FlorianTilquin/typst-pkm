@@ -84,3 +84,101 @@ export async function savePdfDialog(
   });
   return result;
 }
+
+// Knowledge Management API
+
+export interface Document {
+  id: string;
+  path: string;
+  title: string;
+  content_hash: string;
+  created_at: string;
+  modified_at: string;
+  aliases: string[];
+  tags: string[];
+}
+
+export interface BacklinkResult {
+  source_path: string;
+  source_title: string;
+  line_number: number;
+  context: string | null;
+}
+
+export interface TagResult {
+  name: string;
+  count: number;
+}
+
+export interface DocumentRef {
+  path: string;
+  title: string;
+}
+
+export interface GraphNode {
+  id: string;
+  path: string;
+  title: string;
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+}
+
+export interface GraphData {
+  nodes: GraphNode[];
+  links: GraphEdge[];
+}
+
+export interface IndexResult {
+  indexed: number;
+  errors: string[];
+}
+
+export async function initVault(vaultPath: string): Promise<void> {
+  return invoke<void>("init_vault", { vaultPath });
+}
+
+export async function indexVault(): Promise<IndexResult> {
+  return invoke<IndexResult>("index_vault");
+}
+
+export async function getAllDocuments(): Promise<Document[]> {
+  return invoke<Document[]>("get_all_documents");
+}
+
+export async function getBacklinks(docPath: string): Promise<BacklinkResult[]> {
+  return invoke<BacklinkResult[]>("get_backlinks", { docPath });
+}
+
+export async function getAllTags(): Promise<TagResult[]> {
+  return invoke<TagResult[]>("get_all_tags");
+}
+
+export async function getDocumentsByTag(tag: string): Promise<DocumentRef[]> {
+  return invoke<DocumentRef[]>("get_documents_by_tag", { tag });
+}
+
+export async function getGraphData(): Promise<GraphData> {
+  return invoke<GraphData>("get_graph_data");
+}
+
+// Search API
+
+export interface SearchResult {
+  path: string;
+  title: string;
+  snippet: string;
+  score: number;
+}
+
+export async function searchDocuments(
+  query: string,
+  limit?: number,
+): Promise<SearchResult[]> {
+  return invoke<SearchResult[]>("search_documents", {
+    query,
+    limit: limit ?? null,
+  });
+}

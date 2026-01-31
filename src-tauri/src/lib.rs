@@ -1,9 +1,22 @@
 mod typst_compiler;
+mod database;
+mod parser;
+mod search;
 
 use std::path::PathBuf;
+use std::sync::Mutex;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder, PredefinedMenuItem};
-use tauri::{Manager, Emitter};
+use tauri::{Manager, Emitter, State};
 use typst_compiler::{compile_to_images, CompileResult};
+use database::{Database, Document, DocumentRepository, LinkRepository, TagRepository};
+use parser::parse_document;
+use search::{SearchEngine, SearchResult};
+
+pub struct AppState {
+    pub db: Mutex<Option<Database>>,
+    pub vault_path: Mutex<Option<PathBuf>>,
+    pub search_engine: Mutex<Option<SearchEngine>>,
+}
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -64,11 +77,322 @@ pub struct FileEntry {
     pub is_typst_file: bool,
 }
 
+#[tauri::command]
+fn init_vault(state: State<AppState>, vault_path: &str) -> Result<(), String> {
+    let vault = PathBuf::from(vault_path);
+
+    // Create database in vault's .typst-pkm directory
+    let db_dir = vault.join(".typst-pkm");
+    std::fs::create_dir_all(&db_dir).map_err(|e| e.to_string())?;
+
+    let db_path = db_dir.join("index.db");
+    let db = Database::open(&db_path).map_err(|e| e.to_string())?;
+
+    // Initialize search engine
+    let search_path = db_dir.join("search");
+    let search_engine = SearchEngine::new(&search_path)?;
+
+    // Store in state
+    *state.db.lock().unwrap() = Some(db);
+    *state.vault_path.lock().unwrap() = Some(vault);
+    *state.search_engine.lock().unwrap() = Some(search_engine);
+
+    Ok(())
+}
+
+#[tauri::command]
+fn index_vault(state: State<AppState>) -> Result<IndexResult, String> {
+    let db_guard = state.db.lock().unwrap();
+    let db = db_guard.as_ref().ok_or("Vault not initialized")?;
+
+    let vault_guard = state.vault_path.lock().unwrap();
+    let vault_path = vault_guard.as_ref().ok_or("Vault path not set")?;
+
+    let search_guard = state.search_engine.lock().unwrap();
+    let search_engine = search_guard.as_ref().ok_or("Search engine not initialized")?;
+
+    let doc_repo = DocumentRepository::new(db);
+    let link_repo = LinkRepository::new(db);
+    let tag_repo = TagRepository::new(db);
+
+    let mut indexed = 0;
+    let mut errors = Vec::new();
+    let mut search_docs = Vec::new();
+
+    // Walk the vault directory and index all .typ files
+    for entry in walkdir(vault_path) {
+        if let Ok(path) = entry {
+            if path.extension().map(|e| e == "typ").unwrap_or(false) {
+                match std::fs::read_to_string(&path) {
+                    Ok(content) => {
+                        let parsed = parse_document(&path, &content, vault_path);
+
+                        // Check if document already exists
+                        let doc_id = if let Ok(Some(existing)) = doc_repo.get_by_path(&parsed.document.path) {
+                            if existing.content_hash == parsed.document.content_hash {
+                                continue; // No changes
+                            }
+                            // Clear old links and tags for re-indexing
+                            let _ = link_repo.delete_for_document(&existing.id);
+                            let _ = tag_repo.remove_tags_from_document(&existing.id);
+                            // Reuse existing ID
+                            existing.id
+                        } else {
+                            parsed.document.id.clone()
+                        };
+
+                        // Store values needed for search before moving parsed.document
+                        let search_path = parsed.document.path.clone();
+                        let search_title = parsed.document.title.clone();
+
+                        // Create document with correct ID
+                        let doc_to_insert = Document {
+                            id: doc_id.clone(),
+                            ..parsed.document
+                        };
+
+                        // Insert or update document
+                        if let Err(e) = doc_repo.insert(&doc_to_insert) {
+                            errors.push(format!("{}: {}", path.display(), e));
+                            continue;
+                        }
+
+                        // Insert links with correct document ID
+                        for mut link in parsed.links {
+                            link.source_doc_id = doc_id.clone();
+                            if let Err(e) = link_repo.insert(&link) {
+                                errors.push(format!("Link error in {}: {}", path.display(), e));
+                            }
+                        }
+
+                        // Insert tags with correct document ID
+                        for tag in parsed.tags {
+                            if let Err(e) = tag_repo.add_tag_to_document(
+                                &doc_id,
+                                &tag.name,
+                                Some(tag.line_number),
+                            ) {
+                                errors.push(format!("Tag error in {}: {}", path.display(), e));
+                            }
+                        }
+
+                        // Collect for full-text search indexing
+                        search_docs.push((
+                            search_path,
+                            search_title,
+                            content.clone(),
+                        ));
+
+                        indexed += 1;
+                    }
+                    Err(e) => {
+                        errors.push(format!("{}: {}", path.display(), e));
+                    }
+                }
+            }
+        }
+    }
+
+    // Resolve links after indexing all documents
+    resolve_all_links(db).map_err(|e| e.to_string())?;
+
+    // Index documents in search engine
+    if !search_docs.is_empty() {
+        if let Err(e) = search_engine.index_documents(search_docs) {
+            errors.push(format!("Search indexing error: {}", e));
+        }
+    }
+
+    Ok(IndexResult { indexed, errors })
+}
+
+fn walkdir(path: &PathBuf) -> Vec<Result<PathBuf, std::io::Error>> {
+    let mut results = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(path) {
+        for entry in entries.flatten() {
+            let entry_path = entry.path();
+            if entry_path.is_dir() {
+                // Skip hidden directories
+                if !entry_path.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.starts_with('.'))
+                    .unwrap_or(false)
+                {
+                    results.extend(walkdir(&entry_path));
+                }
+            } else {
+                results.push(Ok(entry_path));
+            }
+        }
+    }
+    results
+}
+
+fn resolve_all_links(db: &Database) -> Result<(), rusqlite::Error> {
+    let doc_repo = DocumentRepository::new(db);
+    let link_repo = LinkRepository::new(db);
+
+    let unresolved = link_repo.get_all_unresolved_links()?;
+
+    for link in unresolved {
+        // Try to find target document by title or alias
+        if let Some(target) = doc_repo.find_by_title_or_alias(&link.target_text)? {
+            link_repo.resolve_link(link.id, &target.id)?;
+        }
+    }
+
+    Ok(())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct IndexResult {
+    pub indexed: i32,
+    pub errors: Vec<String>,
+}
+
+#[tauri::command]
+fn get_all_documents(state: State<AppState>) -> Result<Vec<Document>, String> {
+    let db_guard = state.db.lock().unwrap();
+    let db = db_guard.as_ref().ok_or("Vault not initialized")?;
+
+    let repo = DocumentRepository::new(db);
+    repo.get_all().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_backlinks(state: State<AppState>, doc_path: &str) -> Result<Vec<BacklinkResult>, String> {
+    let db_guard = state.db.lock().unwrap();
+    let db = db_guard.as_ref().ok_or("Vault not initialized")?;
+
+    let doc_repo = DocumentRepository::new(db);
+    let link_repo = LinkRepository::new(db);
+
+    let doc = doc_repo.get_by_path(doc_path)
+        .map_err(|e| e.to_string())?
+        .ok_or("Document not found")?;
+
+    let backlinks = link_repo.get_backlinks(&doc.id)
+        .map_err(|e| e.to_string())?;
+
+    Ok(backlinks.into_iter().map(|b| BacklinkResult {
+        source_path: b.source_path,
+        source_title: b.source_title,
+        line_number: b.line_number,
+        context: b.context,
+    }).collect())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct BacklinkResult {
+    pub source_path: String,
+    pub source_title: String,
+    pub line_number: i32,
+    pub context: Option<String>,
+}
+
+#[tauri::command]
+fn get_all_tags(state: State<AppState>) -> Result<Vec<TagResult>, String> {
+    let db_guard = state.db.lock().unwrap();
+    let db = db_guard.as_ref().ok_or("Vault not initialized")?;
+
+    let repo = TagRepository::new(db);
+    let tags = repo.get_tags_with_counts().map_err(|e| e.to_string())?;
+
+    Ok(tags.into_iter().map(|t| TagResult {
+        name: t.name,
+        count: t.count,
+    }).collect())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TagResult {
+    pub name: String,
+    pub count: i32,
+}
+
+#[tauri::command]
+fn get_documents_by_tag(state: State<AppState>, tag: &str) -> Result<Vec<DocumentRef>, String> {
+    let db_guard = state.db.lock().unwrap();
+    let db = db_guard.as_ref().ok_or("Vault not initialized")?;
+
+    let repo = TagRepository::new(db);
+    let docs = repo.get_documents_by_tag(tag).map_err(|e| e.to_string())?;
+
+    Ok(docs.into_iter().map(|d| DocumentRef {
+        path: d.document_path,
+        title: d.document_title,
+    }).collect())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DocumentRef {
+    pub path: String,
+    pub title: String,
+}
+
+#[tauri::command]
+fn get_graph_data(state: State<AppState>) -> Result<GraphData, String> {
+    let db_guard = state.db.lock().unwrap();
+    let db = db_guard.as_ref().ok_or("Vault not initialized")?;
+
+    let doc_repo = DocumentRepository::new(db);
+    let link_repo = LinkRepository::new(db);
+
+    let documents = doc_repo.get_all().map_err(|e| e.to_string())?;
+    let edges = link_repo.get_graph_data().map_err(|e| e.to_string())?;
+
+    let nodes: Vec<GraphNode> = documents.into_iter().map(|d| GraphNode {
+        id: d.id,
+        path: d.path,
+        title: d.title,
+    }).collect();
+
+    let links: Vec<GraphEdge> = edges.into_iter().map(|(source, target)| GraphEdge {
+        source,
+        target,
+    }).collect();
+
+    Ok(GraphData { nodes, links })
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct GraphData {
+    pub nodes: Vec<GraphNode>,
+    pub links: Vec<GraphEdge>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct GraphNode {
+    pub id: String,
+    pub path: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct GraphEdge {
+    pub source: String,
+    pub target: String,
+}
+
+#[tauri::command]
+fn search_documents(state: State<AppState>, query: &str, limit: Option<usize>) -> Result<Vec<SearchResult>, String> {
+    let search_guard = state.search_engine.lock().unwrap();
+    let search_engine = search_guard.as_ref().ok_or("Search engine not initialized")?;
+
+    let limit = limit.unwrap_or(20);
+    search_engine.search(query, limit)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .manage(AppState {
+            db: Mutex::new(None),
+            vault_path: Mutex::new(None),
+            search_engine: Mutex::new(None),
+        })
         .setup(|app| {
             // Build File menu
             let new_file = MenuItemBuilder::with_id("new_file", "New File")
@@ -198,7 +522,15 @@ pub fn run() {
             compile_typst,
             read_file,
             write_file,
-            list_directory
+            list_directory,
+            init_vault,
+            index_vault,
+            get_all_documents,
+            get_backlinks,
+            get_all_tags,
+            get_documents_by_tag,
+            get_graph_data,
+            search_documents
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
