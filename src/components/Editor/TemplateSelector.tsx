@@ -43,13 +43,23 @@ export function TemplateSelector() {
     loadTemplates();
   }, [vaultPath, indexVersion, setTemplates]);
 
+  // Track the last loaded file path to avoid re-running on template list changes
+  const lastLoadedFileRef = useRef<string | null>(null);
+
   // Load saved template preference when document changes
   useEffect(() => {
     async function loadSavedTemplate() {
+      // Only load if we have a file path and it's different from last loaded
       if (!currentFilePath || templates.length === 0) {
         return;
       }
 
+      // Skip if we already loaded for this file
+      if (lastLoadedFileRef.current === currentFilePath) {
+        return;
+      }
+
+      lastLoadedFileRef.current = currentFilePath;
       isLoadingPreference.current = true;
 
       try {
@@ -62,15 +72,11 @@ export function TemplateSelector() {
             setSelectedTemplate(template);
             setTemplateContent(content);
           } else {
-            // Template no longer exists
-            setSelectedTemplate(null);
-            setTemplateContent(null);
+            // Template no longer exists, but don't reset current selection
+            console.warn("Saved template no longer exists:", savedTemplatePath);
           }
-        } else {
-          // No saved preference
-          setSelectedTemplate(null);
-          setTemplateContent(null);
         }
+        // If no saved preference, keep current selection (don't reset)
       } catch (error) {
         console.error("Failed to load saved template:", error);
       } finally {
