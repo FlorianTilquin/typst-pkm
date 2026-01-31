@@ -4,7 +4,7 @@ Last Updated: 2026-01-31
 
 ---
 
-## Current Status: Phase 3 Complete → Ready for Phase 4
+## Current Status: Phase 4 In Progress (Typst features complete)
 
 ---
 
@@ -74,19 +74,25 @@ Last Updated: 2026-01-31
 
 ---
 
-## Phase 4: Advanced Editor Features - NOT STARTED ⬜
+## Phase 4: Advanced Editor Features - IN PROGRESS 🔄
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Advanced Typst syntax highlighting (tree-sitter grammar) | ⬜ Todo | |
-| Autocomplete for Typst functions | ⬜ Todo | |
-| Autocomplete for document links | ⬜ Todo | |
+| Typst syntax highlighting | ✅ Done | StreamLanguage-based with Catppuccin colors |
+| Autocomplete for Typst functions | ✅ Done | 80+ functions with docs |
+| Autocomplete for document links | ✅ Done | [[wiki-link]] completion |
 | Implement Vim keybindings (optional) | ⬜ Todo | |
 | Add split editor views | ⬜ Todo | |
 | Create command palette | ⬜ Todo | |
-| Implement find & replace | ⬜ Todo | |
+| Implement find & replace | ⬜ Todo | Already has Ctrl+F via CodeMirror |
 | Add minimap | ⬜ Todo | |
 | Daily notes feature | ⬜ Todo | |
+
+### Phase 4 Deliverables (Typst-focused)
+- [x] Typst syntax highlighting (keywords, functions, strings, numbers, comments, headings, links)
+- [x] Autocomplete for Typst functions with documentation
+- [x] Autocomplete for wiki-links with document list
+- [x] Bracket auto-closing
 
 ---
 

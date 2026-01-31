@@ -19,12 +19,13 @@ import {
   highlightSelectionMatches,
   openSearchPanel,
 } from "@codemirror/search";
-import { markdown } from "@codemirror/lang-markdown";
+import { syntaxHighlighting, bracketMatching } from "@codemirror/language";
+import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import {
-  syntaxHighlighting,
-  defaultHighlightStyle,
-  bracketMatching,
-} from "@codemirror/language";
+  typstLanguage,
+  typstHighlightStyle,
+  typstAutocompletion,
+} from "../../lib/codemirror";
 import { useEditorStore } from "../../stores/editorStore";
 import { compileTypst } from "../../lib/tauri-api";
 import "./Editor.css";
@@ -158,10 +159,17 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
         highlightActiveLineGutter(),
         history(),
         bracketMatching(),
+        closeBrackets(),
         highlightSelectionMatches(),
-        markdown(),
-        syntaxHighlighting(defaultHighlightStyle),
-        keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+        typstLanguage,
+        syntaxHighlighting(typstHighlightStyle),
+        typstAutocompletion,
+        keymap.of([
+          ...defaultKeymap,
+          ...historyKeymap,
+          ...searchKeymap,
+          ...closeBracketsKeymap,
+        ]),
         updateListener,
         theme,
         EditorView.lineWrapping,

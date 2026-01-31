@@ -1,32 +1,105 @@
 .editor-container {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  background-color: #1e1e2e;
-  border-right: 1px solid #313244;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background-color: #1e1e2e;
+    border-right: 1px solid #313244;
 }
 
 .editor-header {
-  display: flex;
-  align-items: center;
-  padding: 8px 16px;
-  background-color: #181825;
-  border-bottom: 1px solid #313244;
+    display: flex;
+    align-items: center;
+    padding: 8px 16px;
+    background-color: #181825;
+    border-bottom: 1px solid #313244;
 }
 
 .editor-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: #cdd6f4;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #cdd6f4;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
 }
 
 .editor-content {
-  flex: 1;
-  overflow: hidden;
+    flex: 1;
+    overflow: hidden;
 }
 
 .editor-content .cm-editor {
-  height: 100%;
+    height: 100%;
+}
+
+/* Autocomplete styling - Catppuccin theme */
+.cm-tooltip-autocomplete {
+    background-color: #1e1e2e !important;
+    border: 1px solid #45475a !important;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.cm-tooltip-autocomplete > ul {
+    font-family: "JetBrains Mono", "Fira Code", monospace;
+    font-size: 13px;
+}
+
+.cm-tooltip-autocomplete > ul > li {
+    padding: 4px 8px;
+    color: #cdd6f4;
+}
+
+.cm-tooltip-autocomplete > ul > li[aria-selected] {
+    background-color: #313244 !important;
+    color: #cdd6f4;
+}
+
+.cm-tooltip-autocomplete .cm-completionLabel {
+    color: #cdd6f4;
+}
+
+.cm-tooltip-autocomplete .cm-completionDetail {
+    color: #6c7086;
+    font-style: italic;
+    margin-left: 8px;
+}
+
+.cm-tooltip-autocomplete .cm-completionInfo {
+    background-color: #181825;
+    border: 1px solid #45475a;
+    border-radius: 4px;
+    padding: 8px;
+    color: #a6adc8;
+    max-width: 300px;
+}
+
+/* Completion type icons */
+.cm-completionIcon {
+    padding-right: 8px;
+    opacity: 0.8;
+}
+
+.cm-completionIcon-function::after {
+    content: "ƒ";
+    color: #89b4fa;
+}
+
+.cm-completionIcon-keyword::after {
+    content: "◆";
+    color: #cba6f7;
+}
+
+.cm-completionIcon-constant::after {
+    content: "●";
+    color: #fab387;
+}
+
+.cm-completionIcon-namespace::after {
+    content: "▣";
+    color: #f9e2af;
+}
+
+.cm-completionIcon-text::after {
+    content: "◇";
+    color: #89dceb;
 }
