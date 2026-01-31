@@ -120,10 +120,7 @@ export function TemplateSelector() {
     [templates, currentFilePath, setSelectedTemplate, setTemplateContent],
   );
 
-  if (templates.length === 0) {
-    return null;
-  }
-
+  // Always show the selector (with appropriate message if no templates)
   return (
     <div className="template-selector">
       <label htmlFor="template-select">Template:</label>
@@ -131,13 +128,22 @@ export function TemplateSelector() {
         id="template-select"
         value={selectedTemplate?.path ?? ""}
         onChange={handleTemplateChange}
+        disabled={templates.length === 0 && !vaultPath}
       >
-        <option value="">None</option>
-        {templates.map((template: TemplateInfo) => (
-          <option key={template.path} value={template.path}>
-            {template.name}
-          </option>
-        ))}
+        {!vaultPath ? (
+          <option value="">Open a vault first</option>
+        ) : templates.length === 0 ? (
+          <option value="">No templates found</option>
+        ) : (
+          <>
+            <option value="">None</option>
+            {templates.map((template: TemplateInfo) => (
+              <option key={template.path} value={template.path}>
+                {template.name}
+              </option>
+            ))}
+          </>
+        )}
       </select>
     </div>
   );
