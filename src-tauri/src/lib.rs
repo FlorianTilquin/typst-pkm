@@ -390,6 +390,126 @@ fn search_documents(state: State<AppState>, query: &str, limit: Option<usize>) -
     search_engine.search(query, limit)
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TemplateInfo {
+    pub name: String,
+    pub path: String,
+}
+
+#[tauri::command]
+fn list_templates(state: State<AppState>) -> Result<Vec<TemplateInfo>, String> {
+    let vault_guard = state.vault_path.lock().unwrap();
+    let vault_path = vault_guard.as_ref().ok_or("Vault not initialized")?;
+
+    let mut templates = Vec::new();
+
+    // Check for templates/ directory
+    let templates_dir = vault_path.join("templates");
+    if templates_dir.is_dir() {
+        if let Ok(entries) = std::fs::read_dir(&templates_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().map(|e| e == "typ").unwrap_or(false) {
+                    let name = path.file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Unknown")
+                        .to_string();
+                    templates.push(TemplateInfo {
+                        name,
+                        path: path.to_string_lossy().to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    // Also look for *.template.typ files in the root
+    if let Ok(entries) = std::fs::read_dir(vault_path) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let file_name = path.file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("");
+            if file_name.ends_with(".template.typ") {
+                let name = file_name
+                    .strip_suffix(".template.typ")
+                    .unwrap_or("Unknown")
+                    .to_string();
+                templates.push(TemplateInfo {
+                    name,
+                    path: path.to_string_lossy().to_string(),
+                });
+            }
+        }
+    }
+
+    // Sort by name
+    templates.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+
+    Ok(templates)
+}
+
+#[tauri::command]
+fn read_template(path: &str) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("Failed to read template: {}", e))
+}
+
+#[tauri::command]
+fn get_document_template(state: State<AppState>, doc_path: &str) -> Result<Option<String>, String> {
+    let vault_guard = state.vault_path.lock().unwrap();
+    let vault_path = vault_guard.as_ref().ok_or("Vault not initialized")?;
+
+    let prefs_path = vault_path.join(".typst-pkm").join("template-prefs.json");
+
+    if !prefs_path.exists() {
+        return Ok(None);
+    }
+
+    let content = std::fs::read_to_string(&prefs_path)
+        .map_err(|e| format!("Failed to read template prefs: {}", e))?;
+
+    let prefs: std::collections::HashMap<String, String> = serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse template prefs: {}", e))?;
+
+    Ok(prefs.get(doc_path).cloned())
+}
+
+#[tauri::command]
+fn set_document_template(state: State<AppState>, doc_path: &str, template_path: Option<&str>) -> Result<(), String> {
+    let vault_guard = state.vault_path.lock().unwrap();
+    let vault_path = vault_guard.as_ref().ok_or("Vault not initialized")?;
+
+    let prefs_dir = vault_path.join(".typst-pkm");
+    std::fs::create_dir_all(&prefs_dir).map_err(|e| e.to_string())?;
+
+    let prefs_path = prefs_dir.join("template-prefs.json");
+
+    let mut prefs: std::collections::HashMap<String, String> = if prefs_path.exists() {
+        let content = std::fs::read_to_string(&prefs_path)
+            .map_err(|e| format!("Failed to read template prefs: {}", e))?;
+        serde_json::from_str(&content).unwrap_or_default()
+    } else {
+        std::collections::HashMap::new()
+    };
+
+    match template_path {
+        Some(path) => {
+            prefs.insert(doc_path.to_string(), path.to_string());
+        }
+        None => {
+            prefs.remove(doc_path);
+        }
+    }
+
+    let content = serde_json::to_string_pretty(&prefs)
+        .map_err(|e| format!("Failed to serialize template prefs: {}", e))?;
+
+    std::fs::write(&prefs_path, content)
+        .map_err(|e| format!("Failed to write template prefs: {}", e))?;
+
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -538,7 +658,11 @@ pub fn run() {
             get_all_tags,
             get_documents_by_tag,
             get_graph_data,
-            search_documents
+            search_documents,
+            list_templates,
+            read_template,
+            get_document_template,
+            set_document_template
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

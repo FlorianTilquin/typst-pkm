@@ -4,7 +4,7 @@ Last Updated: 2026-01-31
 
 ---
 
-## Current Status: Phase 4bis Next → Template Selection
+## Current Status: Phase 4bis Complete → Ready for Phase 5
 
 ---
 
@@ -90,20 +90,20 @@ Last Updated: 2026-01-31
 
 ---
 
-## Phase 4bis: Template Selection - NOT STARTED ⬜
+## Phase 4bis: Template Selection - COMPLETE ✅
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Scan vault for template files | ⬜ Todo | Look for `templates/` folder or `*.template.typ` |
-| Create template selector UI | ⬜ Todo | Dropdown or panel to pick template |
-| Apply template to preview on-the-fly | ⬜ Todo | Wrap document content with template |
-| Remember last used template per document | ⬜ Todo | Store in document metadata or separate config |
+| Scan vault for template files | ✅ Done | `templates/` folder or `*.template.typ` |
+| Create template selector UI | ✅ Done | Dropdown in editor header |
+| Apply template to preview on-the-fly | ✅ Done | Supports `// CONTENT`, `/* CONTENT */`, `#CONTENT` placeholders |
+| Remember last used template per document | ✅ Done | Stored in `.typst-pkm/template-prefs.json` |
 
 ### Phase 4bis Deliverables
-- [ ] Template discovery from vault folder
-- [ ] UI to select/switch templates
-- [ ] Live preview with selected template applied
-- [ ] Template preference persistence
+- [x] Template discovery from vault folder
+- [x] UI to select/switch templates
+- [x] Live preview with selected template applied
+- [x] Template preference persistence per document
 
 ---
 

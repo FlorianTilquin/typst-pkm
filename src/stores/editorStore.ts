@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { CompileResult } from "../lib/tauri-api";
+import { CompileResult, TemplateInfo } from "../lib/tauri-api";
 
 interface EditorState {
   content: string;
@@ -12,6 +12,11 @@ interface EditorState {
   previewVisible: boolean;
   indexVersion: number;
 
+  // Template state
+  templates: TemplateInfo[];
+  selectedTemplate: TemplateInfo | null;
+  templateContent: string | null;
+
   setContent: (content: string) => void;
   setCurrentFilePath: (path: string | null) => void;
   setVaultPath: (path: string | null) => void;
@@ -23,6 +28,11 @@ interface EditorState {
   setSidebarVisible: (visible: boolean) => void;
   setPreviewVisible: (visible: boolean) => void;
   incrementIndexVersion: () => void;
+
+  // Template actions
+  setTemplates: (templates: TemplateInfo[]) => void;
+  setSelectedTemplate: (template: TemplateInfo | null) => void;
+  setTemplateContent: (content: string | null) => void;
 }
 
 export const useEditorStore = create<EditorState>((set) => ({
@@ -59,6 +69,11 @@ And inline math like $E = m c^2$.
   previewVisible: true,
   indexVersion: 0,
 
+  // Template state
+  templates: [],
+  selectedTemplate: null,
+  templateContent: null,
+
   setContent: (content) => set({ content, isDirty: true }),
   setCurrentFilePath: (path) => set({ currentFilePath: path }),
   setVaultPath: (path) => set({ vaultPath: path }),
@@ -73,4 +88,9 @@ And inline math like $E = m c^2$.
   setPreviewVisible: (visible) => set({ previewVisible: visible }),
   incrementIndexVersion: () =>
     set((state) => ({ indexVersion: state.indexVersion + 1 })),
+
+  // Template actions
+  setTemplates: (templates) => set({ templates }),
+  setSelectedTemplate: (template) => set({ selectedTemplate: template }),
+  setTemplateContent: (content) => set({ templateContent: content }),
 }));

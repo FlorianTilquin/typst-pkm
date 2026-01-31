@@ -201,3 +201,31 @@ export async function exportPdf(
     outputPath,
   });
 }
+
+// Template API
+
+export interface TemplateInfo {
+  name: string;
+  path: string;
+}
+
+export async function listTemplates(): Promise<TemplateInfo[]> {
+  return invoke<TemplateInfo[]>("list_templates");
+}
+
+export async function readTemplate(path: string): Promise<string> {
+  return invoke<string>("read_template", { path });
+}
+
+export async function getDocumentTemplate(
+  docPath: string,
+): Promise<string | null> {
+  return invoke<string | null>("get_document_template", { docPath });
+}
+
+export async function setDocumentTemplate(
+  docPath: string,
+  templatePath: string | null,
+): Promise<void> {
+  return invoke<void>("set_document_template", { docPath, templatePath });
+}

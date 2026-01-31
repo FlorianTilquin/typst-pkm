@@ -27,6 +27,7 @@ import {
   typstAutocompletion,
 } from "../../lib/codemirror";
 import { useEditorStore } from "../../stores/editorStore";
+import { TemplateSelector } from "./TemplateSelector";
 import { compileTypst } from "../../lib/tauri-api";
 import "./Editor.css";
 
@@ -50,6 +51,7 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     setIsCompiling,
     vaultPath,
     currentFilePath,
+    templateContent,
   } = useEditorStore();
 
   useImperativeHandle(ref, () => ({
@@ -81,7 +83,27 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
       setIsCompiling(true);
       const start = performance.now();
       try {
-        const result = await compileTypst(source, vaultPath ?? undefined);
+        // Apply template if one is selected
+        let sourceToCompile = source;
+        if (templateContent) {
+          // Replace placeholder with document content
+          // Supports: // CONTENT, /* CONTENT */, or #CONTENT
+          if (templateContent.includes("// CONTENT")) {
+            sourceToCompile = templateContent.replace("// CONTENT", source);
+          } else if (templateContent.includes("/* CONTENT */")) {
+            sourceToCompile = templateContent.replace("/* CONTENT */", source);
+          } else if (templateContent.includes("#CONTENT")) {
+            sourceToCompile = templateContent.replace("#CONTENT", source);
+          } else {
+            // If no placeholder, prepend template (as styling rules)
+            sourceToCompile = templateContent + "\n\n" + source;
+          }
+        }
+
+        const result = await compileTypst(
+          sourceToCompile,
+          vaultPath ?? undefined,
+        );
         console.log(
           `Typst compilation: ${(performance.now() - start).toFixed(0)}ms`,
         );
@@ -98,7 +120,7 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
         setIsCompiling(false);
       }
     },
-    [setCompileResult, setIsCompiling, vaultPath],
+    [setCompileResult, setIsCompiling, vaultPath, templateContent],
   );
 
   const scheduleCompile = useCallback(
@@ -212,6 +234,13 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     }
   }, [initialContent, compile]);
 
+  // Recompile when template changes
+  useEffect(() => {
+    if (viewRef.current) {
+      compile(contentRef.current);
+    }
+  }, [templateContent, compile]);
+
   const fileName = currentFilePath
     ? currentFilePath.split("/").pop() || "Untitled"
     : "Untitled";
@@ -220,6 +249,7 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     <div className="editor-container">
       <div className="editor-header">
         <span className="editor-title">{fileName}</span>
+        <TemplateSelector />
       </div>
       <div ref={editorRef} className="editor-content" />
     </div>
