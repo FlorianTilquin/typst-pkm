@@ -5,16 +5,21 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime};
+use typst::syntax::package::PackageSpec;
 use typst::syntax::{FileId, Source, VirtualPath};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Library, World};
+use typst_kit::download::{Downloader, ProgressSink};
+use typst_kit::package::PackageStorage;
 
 // Embed the New Computer Modern fonts for math support
 const NEWCM_REGULAR: &[u8] = include_bytes!("../../fonts/NewCM10-Regular.otf");
 const NEWCM_BOLD: &[u8] = include_bytes!("../../fonts/NewCM10-Bold.otf");
 const NEWCM_ITALIC: &[u8] = include_bytes!("../../fonts/NewCM10-Italic.otf");
 const NEWCM_MATH: &[u8] = include_bytes!("../../fonts/NewCMMath-Regular.otf");
+
+const TYPST_PACKAGES_SUBDIR: &str = "typst/packages";
 
 // Global font cache - loaded once at startup
 static FONT_CACHE: OnceLock<FontCache> = OnceLock::new();
@@ -97,7 +102,9 @@ pub struct PkmWorld {
     library: LazyHash<Library>,
     main_source: Source,
     base_path: Option<PathBuf>,
-    file_cache: Arc<Mutex<HashMap<FileId, Source>>>,
+    source_cache: Arc<Mutex<HashMap<FileId, Source>>>,
+    package_storage: PackageStorage,
+    package_path_cache: Arc<Mutex<HashMap<PackageSpec, PathBuf>>>,
 }
 
 impl PkmWorld {
@@ -105,12 +112,62 @@ impl PkmWorld {
         let main_id = FileId::new(None, VirtualPath::new("main.typ"));
         let main_source = Source::new(main_id, source_code);
 
+        // Set up package storage using standard XDG directories
+        // This shares the cache with the Typst CLI
+        let cache_dir = dirs::cache_dir().map(|d| d.join(TYPST_PACKAGES_SUBDIR));
+        let data_dir = dirs::data_dir().map(|d| d.join(TYPST_PACKAGES_SUBDIR));
+        let downloader = Downloader::new("typst-pkm/0.1.0");
+        let package_storage = PackageStorage::new(cache_dir, data_dir, downloader);
+
         PkmWorld {
             library: LazyHash::new(Library::default()),
             main_source,
             base_path,
-            file_cache: Arc::new(Mutex::new(HashMap::new())),
+            source_cache: Arc::new(Mutex::new(HashMap::new())),
+            package_storage,
+            package_path_cache: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    /// Resolve a FileId to a real filesystem path.
+    /// For package files (@preview, @local), downloads/locates the package first.
+    /// For project files, resolves relative to the vault base_path.
+    fn resolve_path(&self, id: FileId) -> FileResult<PathBuf> {
+        let root = if let Some(spec) = id.package() {
+            // Check package path cache first
+            {
+                let cache = self.package_path_cache.lock();
+                if let Some(path) = cache.get(spec) {
+                    return id.vpath().resolve(path).ok_or(FileError::AccessDenied);
+                }
+            }
+
+            // Prepare the package (downloads @preview packages if needed)
+            let package_dir = self
+                .package_storage
+                .prepare_package(spec, &mut ProgressSink)
+                .map_err(|err| FileError::Package(err))?;
+
+            // Cache the resolved package directory
+            {
+                let mut cache = self.package_path_cache.lock();
+                cache.insert(spec.clone(), package_dir.clone());
+            }
+
+            package_dir
+        } else {
+            // Project file: use the vault base path
+            match &self.base_path {
+                Some(base) => base.clone(),
+                None => {
+                    return Err(FileError::NotFound(
+                        id.vpath().as_rootless_path().to_path_buf(),
+                    ))
+                }
+            }
+        };
+
+        id.vpath().resolve(&root).ok_or(FileError::AccessDenied)
     }
 }
 
@@ -132,51 +189,32 @@ impl World for PkmWorld {
             return Ok(self.main_source.clone());
         }
 
-        // Check cache
+        // Check source cache
         {
-            let cache = self.file_cache.lock();
+            let cache = self.source_cache.lock();
             if let Some(source) = cache.get(&id) {
                 return Ok(source.clone());
             }
         }
 
-        // Try to load from file system
-        if let Some(base) = &self.base_path {
-            let vpath = id.vpath();
-            let path = base.join(vpath.as_rootless_path());
+        // Resolve path (handles both project files and packages)
+        let path = self.resolve_path(id)?;
 
-            if path.exists() {
-                match std::fs::read_to_string(&path) {
-                    Ok(content) => {
-                        let source = Source::new(id, content);
-                        let mut cache = self.file_cache.lock();
-                        cache.insert(id, source.clone());
-                        return Ok(source);
-                    }
-                    Err(e) => {
-                        return Err(FileError::from_io(e, &path));
-                    }
-                }
-            }
-        }
+        let content = std::fs::read_to_string(&path).map_err(|e| FileError::from_io(e, &path))?;
 
-        Err(FileError::NotFound(id.vpath().as_rootless_path().to_path_buf()))
+        let source = Source::new(id, content);
+        let mut cache = self.source_cache.lock();
+        cache.insert(id, source.clone());
+        Ok(source)
     }
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
-        if let Some(base) = &self.base_path {
-            let vpath = id.vpath();
-            let path = base.join(vpath.as_rootless_path());
+        // Resolve path (handles both project files and packages)
+        let path = self.resolve_path(id)?;
 
-            if path.exists() {
-                match std::fs::read(&path) {
-                    Ok(data) => return Ok(Bytes::new(data)),
-                    Err(e) => return Err(FileError::from_io(e, &path)),
-                }
-            }
-        }
+        let data = std::fs::read(&path).map_err(|e| FileError::from_io(e, &path))?;
 
-        Err(FileError::NotFound(id.vpath().as_rootless_path().to_path_buf()))
+        Ok(Bytes::new(data))
     }
 
     fn font(&self, index: usize) -> Option<Font> {

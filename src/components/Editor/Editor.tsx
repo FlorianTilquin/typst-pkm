@@ -49,7 +49,6 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     setContent,
     setCompileResult,
     setIsCompiling,
-    vaultPath,
     currentFilePath,
   } = useEditorStore();
 
@@ -82,7 +81,12 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
       setIsCompiling(true);
       const start = performance.now();
       try {
-        const result = await compileTypst(source, vaultPath ?? undefined);
+        // Get vaultPath directly from store to avoid stale closure issues
+        const currentVaultPath = useEditorStore.getState().vaultPath;
+        const result = await compileTypst(
+          source,
+          currentVaultPath ?? undefined,
+        );
         console.log(
           `Typst compilation: ${(performance.now() - start).toFixed(0)}ms`,
         );
@@ -99,7 +103,7 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
         setIsCompiling(false);
       }
     },
-    [setCompileResult, setIsCompiling, vaultPath],
+    [setCompileResult, setIsCompiling],
   );
 
   const scheduleCompile = useCallback(
