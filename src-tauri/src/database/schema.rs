@@ -1,6 +1,9 @@
 use rusqlite::{Connection, Result};
 use std::path::Path;
 
+/// Bump this when parser/indexing logic changes to force a full re-index.
+const INDEX_SCHEMA_VERSION: i32 = 2;
+
 pub struct Database {
     conn: Connection,
 }
@@ -8,6 +11,24 @@ pub struct Database {
 impl Database {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path)?;
+
+        // Check schema version; wipe DB if outdated
+        let current_version: i32 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap_or(0);
+
+        if current_version != INDEX_SCHEMA_VERSION {
+            // Drop all tables and recreate
+            conn.execute_batch(
+                "DROP TABLE IF EXISTS document_tags;
+                 DROP TABLE IF EXISTS tags;
+                 DROP TABLE IF EXISTS links;
+                 DROP TABLE IF EXISTS aliases;
+                 DROP TABLE IF EXISTS documents;",
+            )?;
+            conn.pragma_update(None, "user_version", INDEX_SCHEMA_VERSION)?;
+        }
+
         let db = Database { conn };
         db.init_schema()?;
         Ok(db)
