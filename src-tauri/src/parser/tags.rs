@@ -23,8 +23,12 @@ pub fn parse_tags(content: &str) -> Vec<TagMatch> {
             let tag_name = tag_match.as_str().to_string();
 
             // Skip if it looks like a Typst function call (e.g., #heading, #text)
-            // Common Typst built-in functions to ignore
             if is_typst_builtin(&tag_name) {
+                continue;
+            }
+
+            // Skip hex color codes (e.g., #f5f5f5, #333, #aabb00cc)
+            if is_hex_color(&tag_name) {
                 continue;
             }
 
@@ -43,32 +47,104 @@ fn is_typst_builtin(name: &str) -> bool {
     // Common Typst built-in functions that should not be treated as tags
     const BUILTINS: &[&str] = &[
         // Document structure
-        "set", "show", "let", "import", "include",
+        "set",
+        "show",
+        "let",
+        "import",
+        "include",
         // Content functions
-        "heading", "text", "par", "block", "box", "stack",
-        "grid", "table", "figure", "image", "rect", "circle",
-        "ellipse", "line", "polygon", "path", "place",
-        "align", "pad", "repeat", "move", "rotate", "scale",
-        "hide", "strike", "underline", "overline", "highlight",
-        "smallcaps", "lower", "upper", "emph", "strong",
-        "sub", "super", "link", "ref", "cite", "footnote",
-        "quote", "raw", "enum", "list", "terms",
+        "heading",
+        "text",
+        "par",
+        "block",
+        "box",
+        "stack",
+        "grid",
+        "table",
+        "figure",
+        "image",
+        "rect",
+        "circle",
+        "ellipse",
+        "line",
+        "polygon",
+        "path",
+        "place",
+        "align",
+        "pad",
+        "repeat",
+        "move",
+        "rotate",
+        "scale",
+        "hide",
+        "strike",
+        "underline",
+        "overline",
+        "highlight",
+        "smallcaps",
+        "lower",
+        "upper",
+        "emph",
+        "strong",
+        "sub",
+        "super",
+        "link",
+        "ref",
+        "cite",
+        "footnote",
+        "quote",
+        "raw",
+        "enum",
+        "list",
+        "terms",
         // Math
-        "math", "equation",
+        "math",
+        "equation",
         // Page and layout
-        "page", "pagebreak", "colbreak", "parbreak", "linebreak",
-        "v", "h", "spacing",
+        "page",
+        "pagebreak",
+        "colbreak",
+        "parbreak",
+        "linebreak",
+        "v",
+        "h",
+        "spacing",
         // Metadata
-        "metadata", "document", "locate", "query", "selector",
-        "counter", "state", "context",
+        "metadata",
+        "document",
+        "locate",
+        "query",
+        "selector",
+        "counter",
+        "state",
+        "context",
         // Scripting
-        "if", "else", "for", "while", "return", "break", "continue",
-        "type", "repr", "panic", "assert", "eval",
+        "if",
+        "else",
+        "for",
+        "while",
+        "return",
+        "break",
+        "continue",
+        "type",
+        "repr",
+        "panic",
+        "assert",
+        "eval",
         // Data
-        "str", "int", "float", "bool", "array", "dict",
-        "rgb", "luma", "cmyk", "color",
+        "str",
+        "int",
+        "float",
+        "bool",
+        "array",
+        "dict",
+        "rgb",
+        "luma",
+        "cmyk",
+        "color",
         // Bibliography
-        "bibliography", "cite",
+        "bibliography",
+        "cite",
         // Outline
         "outline",
         // Common package functions (may need to expand)
@@ -76,6 +152,12 @@ fn is_typst_builtin(name: &str) -> bool {
     ];
 
     BUILTINS.contains(&name)
+}
+
+fn is_hex_color(name: &str) -> bool {
+    let len = name.len();
+    // Hex colors are 3, 4, 6, or 8 hex digits
+    matches!(len, 3 | 4 | 6 | 8) && name.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 #[cfg(test)]
@@ -195,6 +277,21 @@ Some content here.
         assert!(tags.iter().any(|t| t.name == "programming"));
         assert!(tags.iter().any(|t| t.name == "database"));
         assert!(tags.iter().any(|t| t.name == "backend"));
+    }
+
+    #[test]
+    fn test_ignore_hex_colors() {
+        let content = r##"
+#let primary = rgb("#f5f5f5")
+#let accent = rgb("#333")
+#let bg = rgb("#1e1e2e")
+#let alpha = rgb("#aabb00cc")
+But #design is a real tag.
+"##;
+        let tags = parse_tags(content);
+
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[0].name, "design");
     }
 
     #[test]
