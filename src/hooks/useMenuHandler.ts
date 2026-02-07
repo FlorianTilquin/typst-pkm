@@ -9,6 +9,7 @@ import {
   saveFileDialog,
   savePdfDialog,
   exportPdf,
+  saveLastVault,
 } from "../lib/tauri-api";
 
 export function useMenuHandler(
@@ -49,11 +50,14 @@ export function useMenuHandler(
   }, [setEditorContent, setContent, setCurrentFilePath, setIsDirty]);
 
   const handleOpenFolder = useCallback(async () => {
-    const path = await openFolderDialog();
+    const path = await openFolderDialog(vaultPath ?? undefined);
     if (path) {
       setVaultPath(path);
+      saveLastVault(path).catch((err) =>
+        console.error("Failed to save vault path:", err),
+      );
     }
-  }, [setVaultPath]);
+  }, [vaultPath, setVaultPath]);
 
   const handleSave = useCallback(async () => {
     const content = getEditorContent();

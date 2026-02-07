@@ -1,21 +1,63 @@
-mod typst_compiler;
 mod database;
 mod parser;
 mod search;
+mod typst_compiler;
 
-use std::path::PathBuf;
-use std::sync::Mutex;
-use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder, PredefinedMenuItem};
-use tauri::{Manager, Emitter, State};
-use typst_compiler::{compile_to_images, compile_to_pdf, CompileResult, PdfExportResult};
 use database::{Database, Document, DocumentRepository, LinkRepository, TagRepository};
 use parser::parse_document;
 use search::{SearchEngine, SearchResult};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
+use tauri::{Emitter, Manager, State};
+use typst_compiler::{compile_to_images, compile_to_pdf, CompileResult, PdfExportResult};
 
 pub struct AppState {
     pub db: Mutex<Option<Database>>,
     pub vault_path: Mutex<Option<PathBuf>>,
     pub search_engine: Mutex<Option<SearchEngine>>,
+}
+
+fn config_file_path() -> PathBuf {
+    let config_dir = dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("typst-pkm");
+    config_dir.join("config.json")
+}
+
+#[tauri::command]
+fn get_last_vault() -> Result<Option<String>, String> {
+    let path = config_file_path();
+    if !path.exists() {
+        return Ok(None);
+    }
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let config: serde_json::Value = serde_json::from_str(&content).map_err(|e| e.to_string())?;
+    Ok(config
+        .get("last_vault")
+        .and_then(|v| v.as_str())
+        .map(String::from))
+}
+
+#[tauri::command]
+fn save_last_vault(vault_path: &str) -> Result<(), String> {
+    let path = config_file_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+
+    let mut config: serde_json::Value = if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        serde_json::from_str(&content).unwrap_or(serde_json::json!({}))
+    } else {
+        serde_json::json!({})
+    };
+
+    config["last_vault"] = serde_json::Value::String(vault_path.to_string());
+
+    let content = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    std::fs::write(&path, content).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -65,12 +107,10 @@ fn list_directory(path: &str) -> Result<Vec<FileEntry>, String> {
         });
     }
 
-    entries.sort_by(|a, b| {
-        match (a.is_directory, b.is_directory) {
-            (true, false) => std::cmp::Ordering::Less,
-            (false, true) => std::cmp::Ordering::Greater,
-            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-        }
+    entries.sort_by(|a, b| match (a.is_directory, b.is_directory) {
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
     });
 
     Ok(entries)
@@ -116,7 +156,9 @@ fn index_vault(state: State<AppState>) -> Result<IndexResult, String> {
     let vault_path = vault_guard.as_ref().ok_or("Vault path not set")?;
 
     let search_guard = state.search_engine.lock().unwrap();
-    let search_engine = search_guard.as_ref().ok_or("Search engine not initialized")?;
+    let search_engine = search_guard
+        .as_ref()
+        .ok_or("Search engine not initialized")?;
 
     let doc_repo = DocumentRepository::new(db);
     let link_repo = LinkRepository::new(db);
@@ -135,7 +177,9 @@ fn index_vault(state: State<AppState>) -> Result<IndexResult, String> {
                         let parsed = parse_document(&path, &content, vault_path);
 
                         // Check if document already exists
-                        let doc_id = if let Ok(Some(existing)) = doc_repo.get_by_path(&parsed.document.path) {
+                        let doc_id = if let Ok(Some(existing)) =
+                            doc_repo.get_by_path(&parsed.document.path)
+                        {
                             if existing.content_hash == parsed.document.content_hash {
                                 continue; // No changes
                             }
@@ -184,11 +228,7 @@ fn index_vault(state: State<AppState>) -> Result<IndexResult, String> {
                         }
 
                         // Collect for full-text search indexing
-                        search_docs.push((
-                            search_path,
-                            search_title,
-                            content.clone(),
-                        ));
+                        search_docs.push((search_path, search_title, content.clone()));
 
                         indexed += 1;
                     }
@@ -220,7 +260,8 @@ fn walkdir(path: &PathBuf) -> Vec<Result<PathBuf, std::io::Error>> {
             let entry_path = entry.path();
             if entry_path.is_dir() {
                 // Skip hidden directories
-                if !entry_path.file_name()
+                if !entry_path
+                    .file_name()
                     .and_then(|n| n.to_str())
                     .map(|n| n.starts_with('.'))
                     .unwrap_or(false)
@@ -274,19 +315,24 @@ fn get_backlinks(state: State<AppState>, doc_path: &str) -> Result<Vec<BacklinkR
     let doc_repo = DocumentRepository::new(db);
     let link_repo = LinkRepository::new(db);
 
-    let doc = doc_repo.get_by_path(doc_path)
+    let doc = doc_repo
+        .get_by_path(doc_path)
         .map_err(|e| e.to_string())?
         .ok_or("Document not found")?;
 
-    let backlinks = link_repo.get_backlinks(&doc.id)
+    let backlinks = link_repo
+        .get_backlinks(&doc.id)
         .map_err(|e| e.to_string())?;
 
-    Ok(backlinks.into_iter().map(|b| BacklinkResult {
-        source_path: b.source_path,
-        source_title: b.source_title,
-        line_number: b.line_number,
-        context: b.context,
-    }).collect())
+    Ok(backlinks
+        .into_iter()
+        .map(|b| BacklinkResult {
+            source_path: b.source_path,
+            source_title: b.source_title,
+            line_number: b.line_number,
+            context: b.context,
+        })
+        .collect())
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -305,10 +351,13 @@ fn get_all_tags(state: State<AppState>) -> Result<Vec<TagResult>, String> {
     let repo = TagRepository::new(db);
     let tags = repo.get_tags_with_counts().map_err(|e| e.to_string())?;
 
-    Ok(tags.into_iter().map(|t| TagResult {
-        name: t.name,
-        count: t.count,
-    }).collect())
+    Ok(tags
+        .into_iter()
+        .map(|t| TagResult {
+            name: t.name,
+            count: t.count,
+        })
+        .collect())
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -325,10 +374,13 @@ fn get_documents_by_tag(state: State<AppState>, tag: &str) -> Result<Vec<Documen
     let repo = TagRepository::new(db);
     let docs = repo.get_documents_by_tag(tag).map_err(|e| e.to_string())?;
 
-    Ok(docs.into_iter().map(|d| DocumentRef {
-        path: d.document_path,
-        title: d.document_title,
-    }).collect())
+    Ok(docs
+        .into_iter()
+        .map(|d| DocumentRef {
+            path: d.document_path,
+            title: d.document_title,
+        })
+        .collect())
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -348,16 +400,19 @@ fn get_graph_data(state: State<AppState>) -> Result<GraphData, String> {
     let documents = doc_repo.get_all().map_err(|e| e.to_string())?;
     let edges = link_repo.get_graph_data().map_err(|e| e.to_string())?;
 
-    let nodes: Vec<GraphNode> = documents.into_iter().map(|d| GraphNode {
-        id: d.id,
-        path: d.path,
-        title: d.title,
-    }).collect();
+    let nodes: Vec<GraphNode> = documents
+        .into_iter()
+        .map(|d| GraphNode {
+            id: d.id,
+            path: d.path,
+            title: d.title,
+        })
+        .collect();
 
-    let links: Vec<GraphEdge> = edges.into_iter().map(|(source, target)| GraphEdge {
-        source,
-        target,
-    }).collect();
+    let links: Vec<GraphEdge> = edges
+        .into_iter()
+        .map(|(source, target)| GraphEdge { source, target })
+        .collect();
 
     Ok(GraphData { nodes, links })
 }
@@ -382,9 +437,15 @@ pub struct GraphEdge {
 }
 
 #[tauri::command]
-fn search_documents(state: State<AppState>, query: &str, limit: Option<usize>) -> Result<Vec<SearchResult>, String> {
+fn search_documents(
+    state: State<AppState>,
+    query: &str,
+    limit: Option<usize>,
+) -> Result<Vec<SearchResult>, String> {
     let search_guard = state.search_engine.lock().unwrap();
-    let search_engine = search_guard.as_ref().ok_or("Search engine not initialized")?;
+    let search_engine = search_guard
+        .as_ref()
+        .ok_or("Search engine not initialized")?;
 
     let limit = limit.unwrap_or(20);
     search_engine.search(query, limit)
@@ -410,7 +471,8 @@ fn list_templates(state: State<AppState>) -> Result<Vec<TemplateInfo>, String> {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.extension().map(|e| e == "typ").unwrap_or(false) {
-                    let name = path.file_stem()
+                    let name = path
+                        .file_stem()
                         .and_then(|s| s.to_str())
                         .unwrap_or("Unknown")
                         .to_string();
@@ -427,9 +489,7 @@ fn list_templates(state: State<AppState>) -> Result<Vec<TemplateInfo>, String> {
     if let Ok(entries) = std::fs::read_dir(vault_path) {
         for entry in entries.flatten() {
             let path = entry.path();
-            let file_name = path.file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("");
+            let file_name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
             if file_name.ends_with(".template.typ") {
                 let name = file_name
                     .strip_suffix(".template.typ")
@@ -475,7 +535,11 @@ fn get_document_template(state: State<AppState>, doc_path: &str) -> Result<Optio
 }
 
 #[tauri::command]
-fn set_document_template(state: State<AppState>, doc_path: &str, template_path: Option<&str>) -> Result<(), String> {
+fn set_document_template(
+    state: State<AppState>,
+    doc_path: &str,
+    template_path: Option<&str>,
+) -> Result<(), String> {
     let vault_guard = state.vault_path.lock().unwrap();
     let vault_path = vault_guard.as_ref().ok_or("Vault not initialized")?;
 
@@ -618,12 +682,9 @@ pub fn run() {
                 .build()?;
 
             // Build Help menu
-            let about = MenuItemBuilder::with_id("about", "About Typst PKM")
-                .build(app)?;
+            let about = MenuItemBuilder::with_id("about", "About Typst PKM").build(app)?;
 
-            let help_menu = SubmenuBuilder::new(app, "Help")
-                .item(&about)
-                .build()?;
+            let help_menu = SubmenuBuilder::new(app, "Help").item(&about).build()?;
 
             // Build main menu
             let menu = MenuBuilder::new(app)
@@ -648,6 +709,8 @@ pub fn run() {
             greet,
             compile_typst,
             export_pdf,
+            get_last_vault,
+            save_last_vault,
             read_file,
             write_file,
             list_directory,

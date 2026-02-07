@@ -54,10 +54,13 @@ export async function openFileDialog(): Promise<string | null> {
   return result as string | null;
 }
 
-export async function openFolderDialog(): Promise<string | null> {
+export async function openFolderDialog(
+  defaultPath?: string,
+): Promise<string | null> {
   const result = await open({
     directory: true,
     multiple: false,
+    defaultPath,
   });
   return result as string | null;
 }
@@ -228,4 +231,14 @@ export async function setDocumentTemplate(
   templatePath: string | null,
 ): Promise<void> {
   return invoke<void>("set_document_template", { docPath, templatePath });
+}
+
+// App Config API
+
+export async function getLastVault(): Promise<string | null> {
+  return invoke<string | null>("get_last_vault");
+}
+
+export async function saveLastVault(vaultPath: string): Promise<void> {
+  return invoke<void>("save_last_vault", { vaultPath });
 }
