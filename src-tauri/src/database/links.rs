@@ -260,4 +260,200 @@ mod tests {
         assert_eq!(unresolved.len(), 1);
         assert_eq!(unresolved[0].target_text, "Non-existent Doc");
     }
+
+    #[test]
+    fn test_resolve_link_by_id() {
+        let db = setup_test_db();
+        let doc_repo = DocumentRepository::new(&db);
+        let link_repo = LinkRepository::new(&db);
+
+        let doc1 = create_doc("doc1.typ", "Document 1");
+        let doc2 = create_doc("doc2.typ", "Document 2");
+        doc_repo.insert(&doc1).unwrap();
+        doc_repo.insert(&doc2).unwrap();
+
+        let link = Link {
+            id: 0,
+            source_doc_id: doc1.id.clone(),
+            target_doc_id: None,
+            target_text: "Document 2".to_string(),
+            display_text: None,
+            line_number: 1,
+            column_number: 0,
+            context: None,
+        };
+
+        let link_id = link_repo.insert(&link).unwrap();
+
+        // Unresolved initially
+        assert_eq!(link_repo.get_all_unresolved_links().unwrap().len(), 1);
+
+        // Resolve it
+        link_repo.resolve_link(link_id, &doc2.id).unwrap();
+
+        // No more unresolved
+        assert_eq!(link_repo.get_all_unresolved_links().unwrap().len(), 0);
+
+        // Shows up in backlinks
+        let backlinks = link_repo.get_backlinks(&doc2.id).unwrap();
+        assert_eq!(backlinks.len(), 1);
+    }
+
+    #[test]
+    fn test_resolve_links_by_text() {
+        let db = setup_test_db();
+        let doc_repo = DocumentRepository::new(&db);
+        let link_repo = LinkRepository::new(&db);
+
+        let doc1 = create_doc("doc1.typ", "Doc 1");
+        let doc2 = create_doc("doc2.typ", "Doc 2");
+        let target = create_doc("target.typ", "Target");
+        doc_repo.insert(&doc1).unwrap();
+        doc_repo.insert(&doc2).unwrap();
+        doc_repo.insert(&target).unwrap();
+
+        // Two different docs link to the same target text
+        for (doc_id, line) in [(&doc1.id, 1), (&doc2.id, 3)] {
+            link_repo
+                .insert(&Link {
+                    id: 0,
+                    source_doc_id: doc_id.clone(),
+                    target_doc_id: None,
+                    target_text: "Target".to_string(),
+                    display_text: None,
+                    line_number: line,
+                    column_number: 0,
+                    context: None,
+                })
+                .unwrap();
+        }
+
+        let resolved = link_repo
+            .resolve_links_by_text("Target", &target.id)
+            .unwrap();
+        assert_eq!(resolved, 2);
+        assert_eq!(link_repo.get_all_unresolved_links().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn test_delete_for_document() {
+        let db = setup_test_db();
+        let doc_repo = DocumentRepository::new(&db);
+        let link_repo = LinkRepository::new(&db);
+
+        let doc1 = create_doc("doc1.typ", "Document 1");
+        let doc2 = create_doc("doc2.typ", "Document 2");
+        doc_repo.insert(&doc1).unwrap();
+        doc_repo.insert(&doc2).unwrap();
+
+        link_repo
+            .insert(&Link {
+                id: 0,
+                source_doc_id: doc1.id.clone(),
+                target_doc_id: Some(doc2.id.clone()),
+                target_text: "Document 2".to_string(),
+                display_text: None,
+                line_number: 1,
+                column_number: 0,
+                context: None,
+            })
+            .unwrap();
+
+        link_repo
+            .insert(&Link {
+                id: 0,
+                source_doc_id: doc1.id.clone(),
+                target_doc_id: None,
+                target_text: "Other".to_string(),
+                display_text: None,
+                line_number: 2,
+                column_number: 0,
+                context: None,
+            })
+            .unwrap();
+
+        assert_eq!(link_repo.get_outgoing_links(&doc1.id).unwrap().len(), 2);
+
+        link_repo.delete_for_document(&doc1.id).unwrap();
+        assert_eq!(link_repo.get_outgoing_links(&doc1.id).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn test_graph_data() {
+        let db = setup_test_db();
+        let doc_repo = DocumentRepository::new(&db);
+        let link_repo = LinkRepository::new(&db);
+
+        let doc1 = create_doc("doc1.typ", "Doc 1");
+        let doc2 = create_doc("doc2.typ", "Doc 2");
+        let doc3 = create_doc("doc3.typ", "Doc 3");
+        doc_repo.insert(&doc1).unwrap();
+        doc_repo.insert(&doc2).unwrap();
+        doc_repo.insert(&doc3).unwrap();
+
+        // doc1 -> doc2, doc1 -> doc3, doc2 -> doc3
+        for (src, tgt) in [(&doc1, &doc2), (&doc1, &doc3), (&doc2, &doc3)] {
+            link_repo
+                .insert(&Link {
+                    id: 0,
+                    source_doc_id: src.id.clone(),
+                    target_doc_id: Some(tgt.id.clone()),
+                    target_text: tgt.title.clone(),
+                    display_text: None,
+                    line_number: 1,
+                    column_number: 0,
+                    context: None,
+                })
+                .unwrap();
+        }
+
+        let graph = link_repo.get_graph_data().unwrap();
+        assert_eq!(graph.len(), 3);
+    }
+
+    #[test]
+    fn test_unresolved_links_for_specific_doc() {
+        let db = setup_test_db();
+        let doc_repo = DocumentRepository::new(&db);
+        let link_repo = LinkRepository::new(&db);
+
+        let doc1 = create_doc("doc1.typ", "Doc 1");
+        let doc2 = create_doc("doc2.typ", "Doc 2");
+        doc_repo.insert(&doc1).unwrap();
+        doc_repo.insert(&doc2).unwrap();
+
+        // doc1 has one unresolved link
+        link_repo
+            .insert(&Link {
+                id: 0,
+                source_doc_id: doc1.id.clone(),
+                target_doc_id: None,
+                target_text: "Missing".to_string(),
+                display_text: None,
+                line_number: 1,
+                column_number: 0,
+                context: None,
+            })
+            .unwrap();
+
+        // doc2 has one resolved link
+        link_repo
+            .insert(&Link {
+                id: 0,
+                source_doc_id: doc2.id.clone(),
+                target_doc_id: Some(doc1.id.clone()),
+                target_text: "Doc 1".to_string(),
+                display_text: None,
+                line_number: 1,
+                column_number: 0,
+                context: None,
+            })
+            .unwrap();
+
+        let doc1_unresolved = link_repo.get_unresolved_links(&doc1.id).unwrap();
+        assert_eq!(doc1_unresolved.len(), 1);
+
+        let doc2_unresolved = link_repo.get_unresolved_links(&doc2.id).unwrap();
+        assert_eq!(doc2_unresolved.len(), 0);
+    }
 }

@@ -99,4 +99,53 @@ Also see [[Third Doc|custom text]] for more info.
         assert_eq!(parsed.links.len(), 2);
         assert_eq!(parsed.tags.len(), 2);
     }
+
+    #[test]
+    fn test_hash_consistency() {
+        let hash1 = compute_hash("hello world");
+        let hash2 = compute_hash("hello world");
+        let hash3 = compute_hash("different content");
+
+        assert_eq!(hash1, hash2);
+        assert_ne!(hash1, hash3);
+    }
+
+    #[test]
+    fn test_parse_empty_document() {
+        let content = "";
+        let path = PathBuf::from("/vault/empty.typ");
+        let vault_root = PathBuf::from("/vault");
+
+        let parsed = parse_document(&path, content, &vault_root);
+
+        assert_eq!(parsed.document.title, "empty");
+        assert_eq!(parsed.document.path, "empty.typ");
+        assert_eq!(parsed.links.len(), 0);
+        assert_eq!(parsed.tags.len(), 0);
+    }
+
+    #[test]
+    fn test_parse_document_links_have_source_id() {
+        let content = "See [[Other Note]] for details.";
+        let path = PathBuf::from("/vault/note.typ");
+        let vault_root = PathBuf::from("/vault");
+
+        let parsed = parse_document(&path, content, &vault_root);
+
+        assert_eq!(parsed.links.len(), 1);
+        assert_eq!(parsed.links[0].source_doc_id, parsed.document.id);
+        assert_eq!(parsed.links[0].target_text, "Other Note");
+        assert!(parsed.links[0].target_doc_id.is_none());
+    }
+
+    #[test]
+    fn test_parse_document_relative_path_nested() {
+        let content = "= Deep Note";
+        let path = PathBuf::from("/vault/projects/2025/deep.typ");
+        let vault_root = PathBuf::from("/vault");
+
+        let parsed = parse_document(&path, content, &vault_root);
+
+        assert_eq!(parsed.document.path, "projects/2025/deep.typ");
+    }
 }

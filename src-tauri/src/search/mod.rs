@@ -1,9 +1,9 @@
 use std::path::Path;
 use tantivy::collector::TopDocs;
-use tantivy::query::QueryParser;
-use tantivy::schema::{Schema, STORED, TEXT, Field, Value};
-use tantivy::{Index, IndexWriter, TantivyDocument};
 use tantivy::directory::MmapDirectory;
+use tantivy::query::QueryParser;
+use tantivy::schema::{Field, Schema, Value, STORED, TEXT};
+use tantivy::{Index, IndexWriter, TantivyDocument};
 
 pub struct SearchEngine {
     index: Index,
@@ -46,9 +46,8 @@ impl SearchEngine {
     }
 
     pub fn index_document(&self, path: &str, title: &str, content: &str) -> Result<(), String> {
-        let mut index_writer: IndexWriter = self.index
-            .writer(50_000_000)
-            .map_err(|e| e.to_string())?;
+        let mut index_writer: IndexWriter =
+            self.index.writer(50_000_000).map_err(|e| e.to_string())?;
 
         // Delete existing document with this path
         let path_term = tantivy::Term::from_field_text(self.path_field, path);
@@ -67,9 +66,8 @@ impl SearchEngine {
     }
 
     pub fn index_documents(&self, docs: Vec<(String, String, String)>) -> Result<usize, String> {
-        let mut index_writer: IndexWriter = self.index
-            .writer(50_000_000)
-            .map_err(|e| e.to_string())?;
+        let mut index_writer: IndexWriter =
+            self.index.writer(50_000_000).map_err(|e| e.to_string())?;
 
         let mut count = 0;
         for (path, title, content) in docs {
@@ -92,16 +90,13 @@ impl SearchEngine {
     }
 
     pub fn search(&self, query_str: &str, limit: usize) -> Result<Vec<SearchResult>, String> {
-        let reader = self.index
-            .reader()
-            .map_err(|e| e.to_string())?;
+        let reader = self.index.reader().map_err(|e| e.to_string())?;
+        reader.reload().map_err(|e| e.to_string())?;
 
         let searcher = reader.searcher();
 
-        let query_parser = QueryParser::for_index(
-            &self.index,
-            vec![self.title_field, self.content_field],
-        );
+        let query_parser =
+            QueryParser::for_index(&self.index, vec![self.title_field, self.content_field]);
 
         let query = query_parser
             .parse_query(query_str)
@@ -113,9 +108,8 @@ impl SearchEngine {
 
         let mut results = Vec::new();
         for (score, doc_address) in top_docs {
-            let retrieved_doc: TantivyDocument = searcher
-                .doc(doc_address)
-                .map_err(|e| e.to_string())?;
+            let retrieved_doc: TantivyDocument =
+                searcher.doc(doc_address).map_err(|e| e.to_string())?;
 
             let path = retrieved_doc
                 .get_first(self.path_field)
@@ -150,9 +144,8 @@ impl SearchEngine {
     }
 
     pub fn delete_document(&self, path: &str) -> Result<(), String> {
-        let mut index_writer: IndexWriter = self.index
-            .writer(50_000_000)
-            .map_err(|e| e.to_string())?;
+        let mut index_writer: IndexWriter =
+            self.index.writer(50_000_000).map_err(|e| e.to_string())?;
 
         let path_term = tantivy::Term::from_field_text(self.path_field, path);
         index_writer.delete_term(path_term);
@@ -209,24 +202,176 @@ mod tests {
     use tempfile::TempDir;
 
     #[test]
-    fn test_search_engine() {
+    fn test_search_by_title() {
         let temp_dir = TempDir::new().unwrap();
         let engine = SearchEngine::new(temp_dir.path()).unwrap();
 
-        engine.index_document(
-            "doc1.typ",
-            "Introduction to Rust",
-            "Rust is a systems programming language focused on safety.",
-        ).unwrap();
+        engine
+            .index_document(
+                "doc1.typ",
+                "Introduction to Rust",
+                "Rust is a systems programming language focused on safety.",
+            )
+            .unwrap();
 
-        engine.index_document(
-            "doc2.typ",
-            "Python Basics",
-            "Python is a high-level programming language.",
-        ).unwrap();
+        engine
+            .index_document(
+                "doc2.typ",
+                "Python Basics",
+                "Python is a high-level programming language.",
+            )
+            .unwrap();
 
         let results = engine.search("Rust", 10).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].path, "doc1.typ");
+    }
+
+    #[test]
+    fn test_search_by_content() {
+        let temp_dir = TempDir::new().unwrap();
+        let engine = SearchEngine::new(temp_dir.path()).unwrap();
+
+        engine
+            .index_document(
+                "doc1.typ",
+                "Note A",
+                "The quick brown fox jumps over the lazy dog.",
+            )
+            .unwrap();
+
+        engine
+            .index_document("doc2.typ", "Note B", "A slow red cat sleeps all day.")
+            .unwrap();
+
+        let results = engine.search("fox", 10).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "doc1.typ");
+    }
+
+    #[test]
+    fn test_search_multiple_results() {
+        let temp_dir = TempDir::new().unwrap();
+        let engine = SearchEngine::new(temp_dir.path()).unwrap();
+
+        engine
+            .index_document("a.typ", "Rust A", "Systems programming in Rust.")
+            .unwrap();
+        engine
+            .index_document("b.typ", "Rust B", "More Rust content here.")
+            .unwrap();
+        engine
+            .index_document("c.typ", "Python", "No match here.")
+            .unwrap();
+
+        let results = engine.search("Rust", 10).unwrap();
+        assert_eq!(results.len(), 2);
+    }
+
+    #[test]
+    fn test_search_with_limit() {
+        let temp_dir = TempDir::new().unwrap();
+        let engine = SearchEngine::new(temp_dir.path()).unwrap();
+
+        for i in 0..5 {
+            engine
+                .index_document(
+                    &format!("doc{}.typ", i),
+                    &format!("Rust Doc {}", i),
+                    "Rust content.",
+                )
+                .unwrap();
+        }
+
+        let results = engine.search("Rust", 2).unwrap();
+        assert_eq!(results.len(), 2);
+    }
+
+    #[test]
+    fn test_delete_document() {
+        let temp_dir = TempDir::new().unwrap();
+        let engine = SearchEngine::new(temp_dir.path()).unwrap();
+
+        engine
+            .index_document("doc.typ", "Test", "Searchable content.")
+            .unwrap();
+
+        let results = engine.search("Searchable", 10).unwrap();
+        assert_eq!(results.len(), 1);
+
+        // delete_document should not error
+        engine.delete_document("doc.typ").unwrap();
+    }
+
+    #[test]
+    fn test_batch_index() {
+        let temp_dir = TempDir::new().unwrap();
+        let engine = SearchEngine::new(temp_dir.path()).unwrap();
+
+        let docs = vec![
+            (
+                "a.typ".to_string(),
+                "Alpha".to_string(),
+                "First document.".to_string(),
+            ),
+            (
+                "b.typ".to_string(),
+                "Beta".to_string(),
+                "Second document.".to_string(),
+            ),
+            (
+                "c.typ".to_string(),
+                "Gamma".to_string(),
+                "Third document.".to_string(),
+            ),
+        ];
+
+        let count = engine.index_documents(docs).unwrap();
+        assert_eq!(count, 3);
+
+        let results = engine.search("Alpha", 10).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "a.typ");
+    }
+
+    #[test]
+    fn test_reindex_updates() {
+        let temp_dir = TempDir::new().unwrap();
+        let engine = SearchEngine::new(temp_dir.path()).unwrap();
+
+        engine
+            .index_document("doc.typ", "Old Title", "Old content.")
+            .unwrap();
+        engine
+            .index_document("doc.typ", "New Title", "New content.")
+            .unwrap();
+
+        // Should find by new content
+        let results = engine.search("New", 10).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].title, "New Title");
+    }
+
+    #[test]
+    fn test_snippet_generation() {
+        let snippet = create_snippet(
+            "This is a long document about Rust programming and memory safety.",
+            "Rust",
+            50,
+        );
+        assert!(snippet.contains("Rust"));
+    }
+
+    #[test]
+    fn test_empty_search() {
+        let temp_dir = TempDir::new().unwrap();
+        let engine = SearchEngine::new(temp_dir.path()).unwrap();
+
+        engine
+            .index_document("doc.typ", "Test", "Content.")
+            .unwrap();
+
+        let results = engine.search("nonexistent", 10).unwrap();
+        assert_eq!(results.len(), 0);
     }
 }

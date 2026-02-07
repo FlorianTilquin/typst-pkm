@@ -29,23 +29,28 @@ impl<'a> TagRepository<'a> {
 
     pub fn get_or_create(&self, name: &str) -> Result<i64> {
         // Try to get existing tag
-        let mut stmt = self.db.connection().prepare(
-            "SELECT id FROM tags WHERE name = ?1",
-        )?;
+        let mut stmt = self
+            .db
+            .connection()
+            .prepare("SELECT id FROM tags WHERE name = ?1")?;
 
         if let Some(row) = stmt.query(params![name])?.next()? {
             return Ok(row.get(0)?);
         }
 
         // Create new tag
-        self.db.connection().execute(
-            "INSERT INTO tags (name) VALUES (?1)",
-            params![name],
-        )?;
+        self.db
+            .connection()
+            .execute("INSERT INTO tags (name) VALUES (?1)", params![name])?;
         Ok(self.db.connection().last_insert_rowid())
     }
 
-    pub fn add_tag_to_document(&self, doc_id: &str, tag_name: &str, line_number: Option<i32>) -> Result<()> {
+    pub fn add_tag_to_document(
+        &self,
+        doc_id: &str,
+        tag_name: &str,
+        line_number: Option<i32>,
+    ) -> Result<()> {
         let tag_id = self.get_or_create(tag_name)?;
         self.db.connection().execute(
             "INSERT OR IGNORE INTO document_tags (document_id, tag_id, line_number) VALUES (?1, ?2, ?3)",
@@ -181,8 +186,12 @@ mod tests {
         let doc = create_doc("doc.typ", "Test Doc");
         doc_repo.insert(&doc).unwrap();
 
-        tag_repo.add_tag_to_document(&doc.id, "rust", Some(5)).unwrap();
-        tag_repo.add_tag_to_document(&doc.id, "programming", Some(10)).unwrap();
+        tag_repo
+            .add_tag_to_document(&doc.id, "rust", Some(5))
+            .unwrap();
+        tag_repo
+            .add_tag_to_document(&doc.id, "programming", Some(10))
+            .unwrap();
 
         let tags = tag_repo.get_tags_for_document(&doc.id).unwrap();
         assert_eq!(tags.len(), 2);
@@ -201,9 +210,15 @@ mod tests {
         doc_repo.insert(&doc1).unwrap();
         doc_repo.insert(&doc2).unwrap();
 
-        tag_repo.add_tag_to_document(&doc1.id, "shared", None).unwrap();
-        tag_repo.add_tag_to_document(&doc2.id, "shared", None).unwrap();
-        tag_repo.add_tag_to_document(&doc1.id, "unique", None).unwrap();
+        tag_repo
+            .add_tag_to_document(&doc1.id, "shared", None)
+            .unwrap();
+        tag_repo
+            .add_tag_to_document(&doc2.id, "shared", None)
+            .unwrap();
+        tag_repo
+            .add_tag_to_document(&doc1.id, "unique", None)
+            .unwrap();
 
         let tags = tag_repo.get_tags_with_counts().unwrap();
         let shared_tag = tags.iter().find(|t| t.name == "shared").unwrap();
@@ -221,12 +236,114 @@ mod tests {
         doc_repo.insert(&doc1).unwrap();
         doc_repo.insert(&doc2).unwrap();
 
-        tag_repo.add_tag_to_document(&doc1.id, "test", Some(1)).unwrap();
-        tag_repo.add_tag_to_document(&doc2.id, "test", Some(5)).unwrap();
+        tag_repo
+            .add_tag_to_document(&doc1.id, "test", Some(1))
+            .unwrap();
+        tag_repo
+            .add_tag_to_document(&doc2.id, "test", Some(5))
+            .unwrap();
 
         let occurrences = tag_repo.get_documents_by_tag("test").unwrap();
         assert_eq!(occurrences.len(), 2);
         assert_eq!(occurrences[0].document_title, "Alpha Doc");
         assert_eq!(occurrences[1].document_title, "Beta Doc");
+    }
+
+    #[test]
+    fn test_get_or_create_idempotent() {
+        let db = setup_test_db();
+        let tag_repo = TagRepository::new(&db);
+
+        let id1 = tag_repo.get_or_create("rust").unwrap();
+        let id2 = tag_repo.get_or_create("rust").unwrap();
+        assert_eq!(id1, id2);
+    }
+
+    #[test]
+    fn test_remove_tags_from_document() {
+        let db = setup_test_db();
+        let doc_repo = DocumentRepository::new(&db);
+        let tag_repo = TagRepository::new(&db);
+
+        let doc = create_doc("doc.typ", "Doc");
+        doc_repo.insert(&doc).unwrap();
+
+        tag_repo.add_tag_to_document(&doc.id, "a", Some(1)).unwrap();
+        tag_repo.add_tag_to_document(&doc.id, "b", Some(2)).unwrap();
+
+        assert_eq!(tag_repo.get_tags_for_document(&doc.id).unwrap().len(), 2);
+
+        tag_repo.remove_tags_from_document(&doc.id).unwrap();
+        assert_eq!(tag_repo.get_tags_for_document(&doc.id).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn test_cleanup_unused_tags() {
+        let db = setup_test_db();
+        let doc_repo = DocumentRepository::new(&db);
+        let tag_repo = TagRepository::new(&db);
+
+        let doc = create_doc("doc.typ", "Doc");
+        doc_repo.insert(&doc).unwrap();
+
+        tag_repo
+            .add_tag_to_document(&doc.id, "used", Some(1))
+            .unwrap();
+        tag_repo
+            .add_tag_to_document(&doc.id, "orphan", Some(2))
+            .unwrap();
+
+        // Remove tags from document — tags still exist in tags table
+        tag_repo.remove_tags_from_document(&doc.id).unwrap();
+
+        // Re-add only "used"
+        tag_repo
+            .add_tag_to_document(&doc.id, "used", Some(1))
+            .unwrap();
+
+        let cleaned = tag_repo.cleanup_unused_tags().unwrap();
+        assert_eq!(cleaned, 1); // "orphan" was cleaned up
+
+        let all = tag_repo.get_all_tags().unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].name, "used");
+    }
+
+    #[test]
+    fn test_tags_with_counts_sorted() {
+        let db = setup_test_db();
+        let doc_repo = DocumentRepository::new(&db);
+        let tag_repo = TagRepository::new(&db);
+
+        let doc1 = create_doc("d1.typ", "D1");
+        let doc2 = create_doc("d2.typ", "D2");
+        let doc3 = create_doc("d3.typ", "D3");
+        doc_repo.insert(&doc1).unwrap();
+        doc_repo.insert(&doc2).unwrap();
+        doc_repo.insert(&doc3).unwrap();
+
+        // "popular" used by 3 docs, "medium" by 2, "rare" by 1
+        for doc in [&doc1, &doc2, &doc3] {
+            tag_repo
+                .add_tag_to_document(&doc.id, "popular", None)
+                .unwrap();
+        }
+        for doc in [&doc1, &doc2] {
+            tag_repo
+                .add_tag_to_document(&doc.id, "medium", None)
+                .unwrap();
+        }
+        tag_repo
+            .add_tag_to_document(&doc1.id, "rare", None)
+            .unwrap();
+
+        let tags = tag_repo.get_tags_with_counts().unwrap();
+        assert_eq!(tags.len(), 3);
+        assert_eq!(tags[0].name, "popular");
+        assert_eq!(tags[0].count, 3);
+        assert_eq!(tags[1].name, "medium");
+        assert_eq!(tags[1].count, 2);
+        assert_eq!(tags[2].name, "rare");
+        assert_eq!(tags[2].count, 1);
     }
 }
