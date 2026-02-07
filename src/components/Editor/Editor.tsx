@@ -5,7 +5,7 @@ import {
   useImperativeHandle,
   forwardRef,
 } from "react";
-import { EditorState } from "@codemirror/state";
+import { EditorState, EditorSelection } from "@codemirror/state";
 import {
   EditorView,
   keymap,
@@ -25,10 +25,12 @@ import {
   typstLanguage,
   typstHighlightStyle,
   typstAutocompletion,
+  wikiLinks,
+  wikiLinkTheme,
 } from "../../lib/codemirror";
 import { useEditorStore } from "../../stores/editorStore";
 import { TemplateSelector, removeTemplateImport } from "./TemplateSelector";
-import { compileTypst } from "../../lib/tauri-api";
+import { compileTypst, readFile } from "../../lib/tauri-api";
 import "./Editor.css";
 
 export interface EditorHandle {
@@ -50,6 +52,8 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     setCompileResult,
     setIsCompiling,
     currentFilePath,
+    goToLine,
+    setGoToLine,
   } = useEditorStore();
 
   useImperativeHandle(ref, () => ({
@@ -96,7 +100,9 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
         setCompileResult({
           success: false,
           pages: [],
-          errors: [{ message: String(error), line: null, column: null }],
+          errors: [
+            { message: String(error), line: null, column: null, hints: [] },
+          ],
           warnings: [],
         });
       } finally {
@@ -155,6 +161,49 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     const newContent = removeTemplateImport(content);
     updateEditorContent(newContent);
   }, [updateEditorContent]);
+
+  // Handle wiki-link clicks: resolve target and open file
+  const handleWikiLinkClick = useCallback(
+    async (target: string) => {
+      const vaultPath = useEditorStore.getState().vaultPath;
+      if (!vaultPath) return;
+
+      // Strip #section part for file resolution
+      const filePart = target.split("#")[0].trim();
+      if (!filePart) return;
+
+      // Try to find the file: exact path, or search by name
+      const candidates = [
+        `${vaultPath}/${filePart}.typ`,
+        `${vaultPath}/${filePart}`,
+      ];
+
+      for (const candidate of candidates) {
+        try {
+          const content = await readFile(candidate);
+          setContent(content);
+          useEditorStore.getState().setCurrentFilePath(candidate);
+          useEditorStore.getState().setIsDirty(false);
+          if (viewRef.current) {
+            viewRef.current.dispatch({
+              changes: {
+                from: 0,
+                to: viewRef.current.state.doc.length,
+                insert: content,
+              },
+            });
+            compile(content);
+          }
+          return;
+        } catch {
+          // File not found, try next candidate
+        }
+      }
+
+      console.warn(`Wiki-link target not found: ${target}`);
+    },
+    [setContent, compile],
+  );
 
   useEffect(() => {
     if (!editorRef.current) return;
@@ -216,6 +265,8 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
         updateListener,
         theme,
         EditorView.lineWrapping,
+        wikiLinks(handleWikiLinkClick),
+        wikiLinkTheme,
       ],
     });
 
@@ -254,6 +305,23 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
       compile(initialContent);
     }
   }, [initialContent, compile]);
+
+  // Handle click-to-error: jump to line/column when goToLine changes
+  useEffect(() => {
+    if (!goToLine || !viewRef.current) return;
+    const view = viewRef.current;
+    const lineNumber = Math.min(goToLine.line, view.state.doc.lines);
+    const line = view.state.doc.line(lineNumber);
+    const colOffset = Math.min(goToLine.column - 1, line.length);
+    const pos = line.from + colOffset;
+
+    view.dispatch({
+      selection: EditorSelection.cursor(pos),
+      scrollIntoView: true,
+    });
+    view.focus();
+    setGoToLine(null);
+  }, [goToLine, setGoToLine]);
 
   const fileName = currentFilePath
     ? currentFilePath.split("/").pop() || "Untitled"

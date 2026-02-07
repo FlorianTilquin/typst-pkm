@@ -2,6 +2,7 @@ mod database;
 mod parser;
 mod search;
 mod typst_compiler;
+mod watcher;
 
 use database::{Database, Document, DocumentRepository, LinkRepository, TagRepository};
 use parser::parse_document;
@@ -16,6 +17,7 @@ pub struct AppState {
     pub db: Mutex<Option<Database>>,
     pub vault_path: Mutex<Option<PathBuf>>,
     pub search_engine: Mutex<Option<SearchEngine>>,
+    pub _watcher: Mutex<Option<notify::RecommendedWatcher>>,
 }
 
 fn config_file_path() -> PathBuf {
@@ -125,7 +127,11 @@ pub struct FileEntry {
 }
 
 #[tauri::command]
-fn init_vault(state: State<AppState>, vault_path: &str) -> Result<(), String> {
+fn init_vault(
+    state: State<AppState>,
+    app_handle: tauri::AppHandle,
+    vault_path: &str,
+) -> Result<(), String> {
     let vault = PathBuf::from(vault_path);
 
     // Create database in vault's .typst-pkm directory
@@ -139,10 +145,14 @@ fn init_vault(state: State<AppState>, vault_path: &str) -> Result<(), String> {
     let search_path = db_dir.join("search");
     let search_engine = SearchEngine::new(&search_path)?;
 
+    // Start file watcher
+    let watcher_handle = watcher::start_watcher(vault.clone(), app_handle);
+
     // Store in state
     *state.db.lock().unwrap() = Some(db);
     *state.vault_path.lock().unwrap() = Some(vault);
     *state.search_engine.lock().unwrap() = Some(search_engine);
+    *state._watcher.lock().unwrap() = watcher_handle;
 
     Ok(())
 }
@@ -583,6 +593,7 @@ pub fn run() {
             db: Mutex::new(None),
             vault_path: Mutex::new(None),
             search_engine: Mutex::new(None),
+            _watcher: Mutex::new(None),
         })
         .setup(|app| {
             // Build File menu

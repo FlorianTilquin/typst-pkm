@@ -12,6 +12,7 @@ export interface CompileError {
   message: string;
   line: number | null;
   column: number | null;
+  hints: string[];
 }
 
 export interface CompileResult {

@@ -29,6 +29,10 @@ interface EditorState {
 
   // Template actions
   setTemplates: (templates: TemplateInfo[]) => void;
+
+  // Error navigation
+  goToLine: { line: number; column: number } | null;
+  setGoToLine: (pos: { line: number; column: number } | null) => void;
 }
 
 export const useEditorStore = create<EditorState>((set) => ({
@@ -85,4 +89,8 @@ And inline math like $E = m c^2$.
 
   // Template actions
   setTemplates: (templates) => set({ templates }),
+
+  // Error navigation
+  goToLine: null,
+  setGoToLine: (pos) => set({ goToLine: pos }),
 }));
