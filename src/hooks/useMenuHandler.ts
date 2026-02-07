@@ -25,6 +25,7 @@ export function useMenuHandler(
     setIsDirty,
     toggleSidebar,
     togglePreview,
+    incrementIndexVersion,
   } = useEditorStore();
 
   const handleNewFile = useCallback(() => {
@@ -66,6 +67,7 @@ export function useMenuHandler(
         await writeFile(currentFilePath, content);
         setContent(content);
         setIsDirty(false);
+        incrementIndexVersion();
       } catch (error) {
         console.error("Failed to save file:", error);
       }
@@ -78,6 +80,7 @@ export function useMenuHandler(
           setContent(content);
           setCurrentFilePath(path);
           setIsDirty(false);
+          incrementIndexVersion();
         } catch (error) {
           console.error("Failed to save file:", error);
         }
@@ -89,6 +92,7 @@ export function useMenuHandler(
     setContent,
     setCurrentFilePath,
     setIsDirty,
+    incrementIndexVersion,
   ]);
 
   const handleSaveAs = useCallback(async () => {
@@ -100,6 +104,7 @@ export function useMenuHandler(
         setContent(content);
         setCurrentFilePath(path);
         setIsDirty(false);
+        incrementIndexVersion();
       } catch (error) {
         console.error("Failed to save file:", error);
       }
@@ -110,6 +115,7 @@ export function useMenuHandler(
     setContent,
     setCurrentFilePath,
     setIsDirty,
+    incrementIndexVersion,
   ]);
 
   const handleExportPdf = useCallback(async () => {

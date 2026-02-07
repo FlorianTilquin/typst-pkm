@@ -73,6 +73,7 @@ export function FileExplorer() {
     setCurrentFilePath,
     setIsDirty,
     incrementIndexVersion,
+    indexVersion,
   } = useEditorStore();
 
   const loadDirectory = useCallback(async (path: string) => {
@@ -117,6 +118,13 @@ export function FileExplorer() {
 
     initAndIndex();
   }, [vaultPath, loadDirectory, incrementIndexVersion]);
+
+  // Refresh directory listing when files change (via watcher)
+  useEffect(() => {
+    if (vaultPath && indexVersion > 0) {
+      loadDirectory(vaultPath);
+    }
+  }, [indexVersion, vaultPath, loadDirectory]);
 
   const handleFileSelect = useCallback(
     async (path: string) => {
