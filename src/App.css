@@ -34,9 +34,16 @@ body {
 
 .main-content {
     display: flex;
+    flex-direction: column;
     flex: 1;
     height: 100%;
     overflow: hidden;
+}
+
+.content-area {
+    display: flex;
+    flex: 1;
+    min-height: 0;
 }
 
 .editor-pane {

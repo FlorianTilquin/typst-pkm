@@ -1,5 +1,9 @@
 import { useEffect, useCallback } from "react";
-import { useEditorStore } from "../../stores/editorStore";
+import {
+  useEditorStore,
+  selectVaultPath,
+  selectIndexVersion,
+} from "../../stores/editorStore";
 import { listTemplates, TemplateInfo } from "../../lib/tauri-api";
 import "./TemplateSelector.css";
 
@@ -48,7 +52,10 @@ export function TemplateSelector({
   onRemoveTemplate,
   documentContent,
 }: TemplateSelectorProps) {
-  const { vaultPath, templates, indexVersion, setTemplates } = useEditorStore();
+  const vaultPath = useEditorStore(selectVaultPath);
+  const indexVersion = useEditorStore(selectIndexVersion);
+  const templates = useEditorStore((s) => s.templates);
+  const setTemplates = useEditorStore((s) => s.setTemplates);
 
   // Load templates when vault is initialized
   useEffect(() => {

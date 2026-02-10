@@ -2,11 +2,14 @@ import { useState, useCallback, useEffect } from "react";
 import {
   FileEntry,
   listDirectory,
-  readFile,
   initVault,
   indexVault,
 } from "../../lib/tauri-api";
-import { useEditorStore } from "../../stores/editorStore";
+import {
+  useEditorStore,
+  selectVaultPath,
+  selectIndexVersion,
+} from "../../stores/editorStore";
 import { SearchPanel } from "./SearchPanel";
 import { BacklinksPanel } from "./BacklinksPanel";
 import { TagsPanel } from "./TagsPanel";
@@ -63,18 +66,17 @@ function FileTreeItem({ entry, onFileSelect }: FileTreeItemProps) {
   );
 }
 
-export function FileExplorer() {
+interface FileExplorerProps {
+  onFileSelect: (path: string) => void;
+}
+
+export function FileExplorer({ onFileSelect }: FileExplorerProps) {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [indexStatus, setIndexStatus] = useState<string | null>(null);
-  const {
-    vaultPath,
-    setContent,
-    setCurrentFilePath,
-    setIsDirty,
-    incrementIndexVersion,
-    indexVersion,
-  } = useEditorStore();
+  const vaultPath = useEditorStore(selectVaultPath);
+  const indexVersion = useEditorStore(selectIndexVersion);
+  const incrementIndexVersion = useEditorStore((s) => s.incrementIndexVersion);
 
   const loadDirectory = useCallback(async (path: string) => {
     if (!path) return;
@@ -126,20 +128,6 @@ export function FileExplorer() {
     }
   }, [indexVersion, vaultPath, loadDirectory]);
 
-  const handleFileSelect = useCallback(
-    async (path: string) => {
-      try {
-        const content = await readFile(path);
-        setContent(content);
-        setCurrentFilePath(path);
-        setIsDirty(false);
-      } catch (error) {
-        console.error("Failed to read file:", error);
-      }
-    },
-    [setContent, setCurrentFilePath, setIsDirty],
-  );
-
   const folderName = vaultPath ? vaultPath.split("/").pop() : "No folder open";
 
   return (
@@ -156,7 +144,7 @@ export function FileExplorer() {
             <FileTreeItem
               key={entry.path}
               entry={entry}
-              onFileSelect={handleFileSelect}
+              onFileSelect={onFileSelect}
             />
           ))
         ) : (
@@ -166,9 +154,9 @@ export function FileExplorer() {
         )}
       </div>
 
-      <SearchPanel onOpenFile={handleFileSelect} />
-      <BacklinksPanel onOpenFile={handleFileSelect} />
-      <TagsPanel onOpenFile={handleFileSelect} />
+      <SearchPanel onOpenFile={onFileSelect} />
+      <BacklinksPanel onOpenFile={onFileSelect} />
+      <TagsPanel onOpenFile={onFileSelect} />
     </div>
   );
 }

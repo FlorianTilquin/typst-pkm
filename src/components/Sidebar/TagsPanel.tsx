@@ -5,7 +5,11 @@ import {
   TagResult,
   DocumentRef,
 } from "../../lib/tauri-api";
-import { useEditorStore } from "../../stores/editorStore";
+import {
+  useEditorStore,
+  selectVaultPath,
+  selectIndexVersion,
+} from "../../stores/editorStore";
 import "./TagsPanel.css";
 
 interface TagsPanelProps {
@@ -13,7 +17,8 @@ interface TagsPanelProps {
 }
 
 export function TagsPanel({ onOpenFile }: TagsPanelProps) {
-  const { vaultPath, indexVersion } = useEditorStore();
+  const vaultPath = useEditorStore(selectVaultPath);
+  const indexVersion = useEditorStore(selectIndexVersion);
   const [tags, setTags] = useState<TagResult[]>([]);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [tagDocs, setTagDocs] = useState<DocumentRef[]>([]);

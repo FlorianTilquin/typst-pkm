@@ -3,34 +3,73 @@ import { listen } from "@tauri-apps/api/event";
 import { Editor, EditorHandle } from "./components/Editor/Editor";
 import { Preview } from "./components/Preview/Preview";
 import { FileExplorer } from "./components/Sidebar/FileExplorer";
+import { TabBar } from "./components/TabBar/TabBar";
 import {
   CommandPalette,
   Command,
 } from "./components/CommandPalette/CommandPalette";
-import { useEditorStore } from "./stores/editorStore";
+import {
+  useEditorStore,
+  tabEditorStates,
+  selectSidebarVisible,
+  selectPreviewVisible,
+} from "./stores/editorStore";
 import { useMenuHandler } from "./hooks/useMenuHandler";
+import { useOpenFile } from "./hooks/useOpenFile";
 import { getLastVault, readFile, indexVault } from "./lib/tauri-api";
 import "./App.css";
 
 function App() {
   const editorRef = useRef<EditorHandle>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const {
-    sidebarVisible,
-    previewVisible,
-    setVaultPath,
-    setContent,
-    incrementIndexVersion,
-    toggleSidebar,
-    togglePreview,
-  } = useEditorStore();
+  const sidebarVisible = useEditorStore(selectSidebarVisible);
+  const previewVisible = useEditorStore(selectPreviewVisible);
+  const setVaultPath = useEditorStore((s) => s.setVaultPath);
+  const incrementIndexVersion = useEditorStore((s) => s.incrementIndexVersion);
+  const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
+  const togglePreview = useEditorStore((s) => s.togglePreview);
+
+  const openFile = useOpenFile();
 
   const menuActions = useMenuHandler(
     () => editorRef.current?.getContent() ?? "",
-    (content) => editorRef.current?.setContent(content),
   );
 
   const closePalette = useCallback(() => setPaletteOpen(false), []);
+
+  // Close active tab with dirty check
+  const handleCloseActiveTab = useCallback(() => {
+    const store = useEditorStore.getState();
+    const { activeTabId, tabs } = store;
+    if (!activeTabId) return;
+    const tab = tabs.find((t) => t.id === activeTabId);
+    if (tab?.isDirty) {
+      if (
+        !window.confirm(`"${tab.title}" has unsaved changes. Close anyway?`)
+      ) {
+        return;
+      }
+    }
+    tabEditorStates.delete(activeTabId);
+    store.closeTab(activeTabId);
+  }, []);
+
+  // Cycle to next/previous tab
+  const handleNextTab = useCallback(() => {
+    const { tabs, activeTabId, activateTab } = useEditorStore.getState();
+    if (tabs.length < 2) return;
+    const idx = tabs.findIndex((t) => t.id === activeTabId);
+    const nextIdx = (idx + 1) % tabs.length;
+    activateTab(tabs[nextIdx].id);
+  }, []);
+
+  const handlePrevTab = useCallback(() => {
+    const { tabs, activeTabId, activateTab } = useEditorStore.getState();
+    if (tabs.length < 2) return;
+    const idx = tabs.findIndex((t) => t.id === activeTabId);
+    const prevIdx = (idx - 1 + tabs.length) % tabs.length;
+    activateTab(tabs[prevIdx].id);
+  }, []);
 
   const commands: Command[] = useMemo(
     () => [
@@ -93,21 +132,37 @@ function App() {
         label: "Focus Editor",
         action: () => editorRef.current?.focus(),
       },
+      {
+        id: "close_tab",
+        label: "Close Tab",
+        shortcut: "Ctrl+W",
+        action: handleCloseActiveTab,
+      },
     ],
-    [menuActions, toggleSidebar, togglePreview],
+    [menuActions, toggleSidebar, togglePreview, handleCloseActiveTab],
   );
 
-  // Global keyboard shortcut for command palette
+  // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.shiftKey && e.key === "P") {
         e.preventDefault();
         setPaletteOpen((open) => !open);
+      } else if (e.ctrlKey && e.key === "w") {
+        e.preventDefault();
+        handleCloseActiveTab();
+      } else if (e.ctrlKey && e.key === "Tab") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handlePrevTab();
+        } else {
+          handleNextTab();
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [handleCloseActiveTab, handleNextTab, handlePrevTab]);
 
   // Restore last opened vault on startup
   useEffect(() => {
@@ -140,18 +195,32 @@ function App() {
           console.error("Failed to re-index after file change:", err);
         }
 
-        // Reload the file if it's currently open and was modified externally
-        const openPath = useEditorStore.getState().currentFilePath;
-        if (openPath && path === openPath && kind === "modified") {
-          try {
-            const content = await readFile(path);
-            const currentContent = editorRef.current?.getContent() ?? "";
-            if (content !== currentContent) {
-              editorRef.current?.setContent(content);
-              setContent(content);
+        // Reload the file if it's open in any tab and was modified externally
+        if (kind === "modified") {
+          const { tabs } = useEditorStore.getState();
+          const openTab = tabs.find((t) => t.filePath === path);
+          if (openTab) {
+            try {
+              const content = await readFile(path);
+              // Only reload if content actually differs
+              const cmState = tabEditorStates.get(openTab.id);
+              const currentContent = cmState?.doc.toString() ?? "";
+              if (content !== currentContent) {
+                // If this is the active tab, update the editor view
+                const { activeTabId } = useEditorStore.getState();
+                if (openTab.id === activeTabId) {
+                  editorRef.current?.setContent(content);
+                } else {
+                  // For background tabs, replace the stored EditorState
+                  tabEditorStates.delete(openTab.id);
+                  useEditorStore
+                    .getState()
+                    .updateTab(openTab.id, { initialContent: content });
+                }
+              }
+            } catch (error) {
+              console.error("Failed to reload changed file:", error);
             }
-          } catch (error) {
-            console.error("Failed to reload changed file:", error);
           }
         }
       },
@@ -160,24 +229,27 @@ function App() {
     return () => {
       unlisten.then((fn) => fn());
     };
-  }, [incrementIndexVersion, setContent]);
+  }, [incrementIndexVersion]);
 
   return (
     <div className="app">
       {sidebarVisible && (
         <aside className="sidebar">
-          <FileExplorer />
+          <FileExplorer onFileSelect={openFile} />
         </aside>
       )}
       <main className="main-content">
-        <div className={`editor-pane ${!previewVisible ? "full-width" : ""}`}>
-          <Editor ref={editorRef} />
-        </div>
-        {previewVisible && (
-          <div className="preview-pane">
-            <Preview />
+        <TabBar />
+        <div className="content-area">
+          <div className={`editor-pane ${!previewVisible ? "full-width" : ""}`}>
+            <Editor ref={editorRef} />
           </div>
-        )}
+          {previewVisible && (
+            <div className="preview-pane">
+              <Preview />
+            </div>
+          )}
+        </div>
       </main>
       <CommandPalette
         commands={commands}

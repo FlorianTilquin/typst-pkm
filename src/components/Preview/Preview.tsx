@@ -1,4 +1,8 @@
-import { useEditorStore } from "../../stores/editorStore";
+import {
+  useEditorStore,
+  selectActiveCompileResult,
+  selectActiveIsCompiling,
+} from "../../stores/editorStore";
 import { CompileError } from "../../lib/tauri-api";
 import "./Preview.css";
 
@@ -38,7 +42,9 @@ function ErrorItem({
 }
 
 export function Preview() {
-  const { compileResult, isCompiling, setGoToLine } = useEditorStore();
+  const compileResult = useEditorStore(selectActiveCompileResult);
+  const isCompiling = useEditorStore(selectActiveIsCompiling);
+  const setGoToLine = useEditorStore((s) => s.setGoToLine);
 
   const handleErrorClick = (error: CompileError) => {
     if (error.line !== null) {

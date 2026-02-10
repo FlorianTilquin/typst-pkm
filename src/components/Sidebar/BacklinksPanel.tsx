@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { getBacklinks, BacklinkResult } from "../../lib/tauri-api";
-import { useEditorStore } from "../../stores/editorStore";
+import {
+  useEditorStore,
+  selectActiveFilePath,
+  selectVaultPath,
+  selectIndexVersion,
+} from "../../stores/editorStore";
 import "./BacklinksPanel.css";
 
 interface BacklinksPanelProps {
@@ -8,7 +13,9 @@ interface BacklinksPanelProps {
 }
 
 export function BacklinksPanel({ onOpenFile }: BacklinksPanelProps) {
-  const { currentFilePath, vaultPath, indexVersion } = useEditorStore();
+  const currentFilePath = useEditorStore(selectActiveFilePath);
+  const vaultPath = useEditorStore(selectVaultPath);
+  const indexVersion = useEditorStore(selectIndexVersion);
   const [backlinks, setBacklinks] = useState<BacklinkResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

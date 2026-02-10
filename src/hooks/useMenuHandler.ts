@@ -12,120 +12,99 @@ import {
   saveLastVault,
 } from "../lib/tauri-api";
 
-export function useMenuHandler(
-  getEditorContent: () => string,
-  setEditorContent: (content: string) => void,
-) {
-  const {
-    currentFilePath,
-    setCurrentFilePath,
-    vaultPath,
-    setVaultPath,
-    setContent,
-    setIsDirty,
-    toggleSidebar,
-    togglePreview,
-    incrementIndexVersion,
-  } = useEditorStore();
+export function useMenuHandler(getEditorContent: () => string) {
+  const { toggleSidebar, togglePreview } = useEditorStore();
 
   const handleNewFile = useCallback(() => {
-    setEditorContent("");
-    setContent("");
-    setCurrentFilePath(null);
-    setIsDirty(false);
-  }, [setEditorContent, setContent, setCurrentFilePath, setIsDirty]);
+    useEditorStore.getState().openTab(null, "");
+  }, []);
 
   const handleOpenFile = useCallback(async () => {
     const path = await openFileDialog();
     if (path) {
       try {
         const content = await readFile(path);
-        setEditorContent(content);
-        setContent(content);
-        setCurrentFilePath(path);
-        setIsDirty(false);
+        useEditorStore.getState().openTab(path, content);
       } catch (error) {
         console.error("Failed to open file:", error);
       }
     }
-  }, [setEditorContent, setContent, setCurrentFilePath, setIsDirty]);
+  }, []);
 
   const handleOpenFolder = useCallback(async () => {
+    const vaultPath = useEditorStore.getState().vaultPath;
     const path = await openFolderDialog(vaultPath ?? undefined);
     if (path) {
-      setVaultPath(path);
+      useEditorStore.getState().setVaultPath(path);
       saveLastVault(path).catch((err) =>
         console.error("Failed to save vault path:", err),
       );
     }
-  }, [vaultPath, setVaultPath]);
+  }, []);
 
   const handleSave = useCallback(async () => {
     const content = getEditorContent();
-    if (currentFilePath) {
+    const store = useEditorStore.getState();
+    const { activeTabId, tabs } = store;
+    if (!activeTabId) return;
+
+    const tab = tabs.find((t) => t.id === activeTabId);
+    if (!tab) return;
+
+    if (tab.filePath) {
       try {
-        await writeFile(currentFilePath, content);
-        setContent(content);
-        setIsDirty(false);
-        incrementIndexVersion();
+        await writeFile(tab.filePath, content);
+        store.setIsDirty(false);
+        store.incrementIndexVersion();
       } catch (error) {
         console.error("Failed to save file:", error);
       }
     } else {
-      // No current file, do Save As
+      // No file path yet — do Save As
       const path = await saveFileDialog();
       if (path) {
         try {
           await writeFile(path, content);
-          setContent(content);
-          setCurrentFilePath(path);
-          setIsDirty(false);
-          incrementIndexVersion();
+          store.updateTabFilePath(activeTabId, path);
+          store.setIsDirty(false);
+          store.incrementIndexVersion();
         } catch (error) {
           console.error("Failed to save file:", error);
         }
       }
     }
-  }, [
-    currentFilePath,
-    getEditorContent,
-    setContent,
-    setCurrentFilePath,
-    setIsDirty,
-    incrementIndexVersion,
-  ]);
+  }, [getEditorContent]);
 
   const handleSaveAs = useCallback(async () => {
     const content = getEditorContent();
-    const path = await saveFileDialog(currentFilePath ?? undefined);
+    const store = useEditorStore.getState();
+    const { activeTabId, tabs } = store;
+    if (!activeTabId) return;
+
+    const tab = tabs.find((t) => t.id === activeTabId);
+    const path = await saveFileDialog(tab?.filePath ?? undefined);
     if (path) {
       try {
         await writeFile(path, content);
-        setContent(content);
-        setCurrentFilePath(path);
-        setIsDirty(false);
-        incrementIndexVersion();
+        store.updateTabFilePath(activeTabId, path);
+        store.setIsDirty(false);
+        store.incrementIndexVersion();
       } catch (error) {
         console.error("Failed to save file:", error);
       }
     }
-  }, [
-    currentFilePath,
-    getEditorContent,
-    setContent,
-    setCurrentFilePath,
-    setIsDirty,
-    incrementIndexVersion,
-  ]);
+  }, [getEditorContent]);
 
   const handleExportPdf = useCallback(async () => {
     const content = getEditorContent();
-    const defaultPath = currentFilePath?.replace(/\.typ$/, ".pdf");
+    const store = useEditorStore.getState();
+    const tab = store.tabs.find((t) => t.id === store.activeTabId);
+    const defaultPath = tab?.filePath?.replace(/\.typ$/, ".pdf");
     const outputPath = await savePdfDialog(defaultPath);
 
     if (outputPath) {
       try {
-        const result = await exportPdf(content, vaultPath, outputPath);
+        const result = await exportPdf(content, store.vaultPath, outputPath);
         if (!result.success) {
           console.error("PDF export failed:", result.error);
           alert(`PDF export failed: ${result.error}`);
@@ -135,7 +114,7 @@ export function useMenuHandler(
         alert(`Failed to export PDF: ${error}`);
       }
     }
-  }, [currentFilePath, getEditorContent, vaultPath]);
+  }, [getEditorContent]);
 
   useEffect(() => {
     const unlisten = listen<string>("menu-event", (event) => {

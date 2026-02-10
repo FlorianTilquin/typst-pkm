@@ -1,6 +1,6 @@
 import { useState, useCallback } from "react";
 import { searchDocuments, SearchResult } from "../../lib/tauri-api";
-import { useEditorStore } from "../../stores/editorStore";
+import { useEditorStore, selectVaultPath } from "../../stores/editorStore";
 import "./SearchPanel.css";
 
 interface SearchPanelProps {
@@ -8,7 +8,7 @@ interface SearchPanelProps {
 }
 
 export function SearchPanel({ onOpenFile }: SearchPanelProps) {
-  const { vaultPath } = useEditorStore();
+  const vaultPath = useEditorStore(selectVaultPath);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -40,7 +40,7 @@ export function SearchPanel({ onOpenFile }: SearchPanelProps) {
         handleSearch();
       }
     },
-    [handleSearch]
+    [handleSearch],
   );
 
   const handleResultClick = (path: string) => {
@@ -66,7 +66,11 @@ export function SearchPanel({ onOpenFile }: SearchPanelProps) {
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
         />
-        <button className="search-button" onClick={handleSearch} disabled={loading}>
+        <button
+          className="search-button"
+          onClick={handleSearch}
+          disabled={loading}
+        >
           {loading ? "..." : "→"}
         </button>
       </div>

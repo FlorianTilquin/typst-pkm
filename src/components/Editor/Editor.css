@@ -103,3 +103,23 @@
     content: "◇";
     color: #89dceb;
 }
+
+/* Empty state when no tab is open */
+.editor-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: #6c7086;
+    gap: 8px;
+}
+
+.editor-empty p {
+    font-size: 16px;
+}
+
+.editor-empty-hint {
+    font-size: 12px !important;
+    color: #45475a;
+}
