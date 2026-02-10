@@ -1,6 +1,25 @@
 # Changelog
 
-## 2026-02-10 — Phase 5 Complete, Starting Phase 6
+## 2026-02-10 — Phases 6 & 7 Complete
+
+### Phase 7: Knowledge Graph
+- Full-pane knowledge graph view (react-force-graph-2d), toggle with Ctrl+G
+- Local graph sidebar panel showing active document + 1-hop neighbors
+- Click nodes to navigate to documents
+- Active document highlighted in yellow, Catppuccin-themed
+- Auto-refreshes on vault re-index
+
+### Phase 6: Multi-Document Editing
+- Tab bar with dirty indicators, close button (x), middle-click close
+- Per-tab CodeMirror EditorState with preserved undo history (view.setState() switching)
+- Keyboard shortcuts: Ctrl+W close tab, Ctrl+Tab/Ctrl+Shift+Tab cycle tabs
+- Wiki-link clicks open files in new tabs (or switch to existing)
+- Stable Zustand selectors across all components
+- Skip recompilation on tab switch when compile result is cached
+
+---
+
+## 2026-02-07 — Phase 5 Complete
 
 ### Phase 5: Daily-Driver Essentials
 - Compile errors now show line/column info (via `WorldExt::range()` + `Source::byte_to_line/column()`)

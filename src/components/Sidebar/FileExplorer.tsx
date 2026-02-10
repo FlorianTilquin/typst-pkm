@@ -13,6 +13,7 @@ import {
 import { SearchPanel } from "./SearchPanel";
 import { BacklinksPanel } from "./BacklinksPanel";
 import { TagsPanel } from "./TagsPanel";
+import { LocalGraph } from "../Graph/LocalGraph";
 import "./FileExplorer.css";
 
 interface FileTreeItemProps {
@@ -156,6 +157,7 @@ export function FileExplorer({ onFileSelect }: FileExplorerProps) {
 
       <SearchPanel onOpenFile={onFileSelect} />
       <BacklinksPanel onOpenFile={onFileSelect} />
+      <LocalGraph onOpenFile={onFileSelect} />
       <TagsPanel onOpenFile={onFileSelect} />
     </div>
   );

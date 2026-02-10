@@ -53,6 +53,7 @@ interface EditorStore {
   indexVersion: number;
   templates: TemplateInfo[];
   goToLine: { line: number; column: number } | null;
+  rightPanel: "preview" | "graph";
 
   // Global actions
   setContent: (content: string) => void;
@@ -68,6 +69,8 @@ interface EditorStore {
   incrementIndexVersion: () => void;
   setTemplates: (templates: TemplateInfo[]) => void;
   setGoToLine: (pos: { line: number; column: number } | null) => void;
+  setRightPanel: (panel: "preview" | "graph") => void;
+  toggleRightPanel: () => void;
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -181,6 +184,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   indexVersion: 0,
   templates: [],
   goToLine: null,
+  rightPanel: "preview",
 
   // Legacy actions — delegate to active tab
   setContent: (content) => {
@@ -244,6 +248,11 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     set((state) => ({ indexVersion: state.indexVersion + 1 })),
   setTemplates: (templates) => set({ templates }),
   setGoToLine: (pos) => set({ goToLine: pos }),
+  setRightPanel: (panel) => set({ rightPanel: panel }),
+  toggleRightPanel: () =>
+    set((state) => ({
+      rightPanel: state.rightPanel === "preview" ? "graph" : "preview",
+    })),
 }));
 
 // --- Stable selectors (defined once, no new closures per render) ---
@@ -266,3 +275,4 @@ export const selectIndexVersion = (s: EditorStore) => s.indexVersion;
 export const selectSidebarVisible = (s: EditorStore) => s.sidebarVisible;
 export const selectPreviewVisible = (s: EditorStore) => s.previewVisible;
 export const selectGoToLine = (s: EditorStore) => s.goToLine;
+export const selectRightPanel = (s: EditorStore) => s.rightPanel;

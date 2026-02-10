@@ -4,6 +4,7 @@ import { Editor, EditorHandle } from "./components/Editor/Editor";
 import { Preview } from "./components/Preview/Preview";
 import { FileExplorer } from "./components/Sidebar/FileExplorer";
 import { TabBar } from "./components/TabBar/TabBar";
+import { KnowledgeGraph } from "./components/Graph/KnowledgeGraph";
 import {
   CommandPalette,
   Command,
@@ -13,6 +14,7 @@ import {
   tabEditorStates,
   selectSidebarVisible,
   selectPreviewVisible,
+  selectRightPanel,
 } from "./stores/editorStore";
 import { useMenuHandler } from "./hooks/useMenuHandler";
 import { useOpenFile } from "./hooks/useOpenFile";
@@ -24,10 +26,12 @@ function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const sidebarVisible = useEditorStore(selectSidebarVisible);
   const previewVisible = useEditorStore(selectPreviewVisible);
+  const rightPanel = useEditorStore(selectRightPanel);
   const setVaultPath = useEditorStore((s) => s.setVaultPath);
   const incrementIndexVersion = useEditorStore((s) => s.incrementIndexVersion);
   const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
   const togglePreview = useEditorStore((s) => s.togglePreview);
+  const toggleRightPanel = useEditorStore((s) => s.toggleRightPanel);
 
   const openFile = useOpenFile();
 
@@ -138,8 +142,20 @@ function App() {
         shortcut: "Ctrl+W",
         action: handleCloseActiveTab,
       },
+      {
+        id: "toggle_graph",
+        label: "Toggle Graph View",
+        shortcut: "Ctrl+G",
+        action: toggleRightPanel,
+      },
     ],
-    [menuActions, toggleSidebar, togglePreview, handleCloseActiveTab],
+    [
+      menuActions,
+      toggleSidebar,
+      togglePreview,
+      handleCloseActiveTab,
+      toggleRightPanel,
+    ],
   );
 
   // Global keyboard shortcuts
@@ -148,6 +164,9 @@ function App() {
       if (e.ctrlKey && e.shiftKey && e.key === "P") {
         e.preventDefault();
         setPaletteOpen((open) => !open);
+      } else if (e.ctrlKey && e.key === "g") {
+        e.preventDefault();
+        toggleRightPanel();
       } else if (e.ctrlKey && e.key === "w") {
         e.preventDefault();
         handleCloseActiveTab();
@@ -162,7 +181,7 @@ function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleCloseActiveTab, handleNextTab, handlePrevTab]);
+  }, [handleCloseActiveTab, handleNextTab, handlePrevTab, toggleRightPanel]);
 
   // Restore last opened vault on startup
   useEffect(() => {
@@ -246,7 +265,11 @@ function App() {
           </div>
           {previewVisible && (
             <div className="preview-pane">
-              <Preview />
+              {rightPanel === "preview" ? (
+                <Preview />
+              ) : (
+                <KnowledgeGraph onOpenFile={openFile} />
+              )}
             </div>
           )}
         </div>

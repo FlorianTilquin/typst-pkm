@@ -95,28 +95,33 @@ Last Updated: 2026-02-07
 
 ---
 
-## Phase 6: Multi-Document Editing - NOT STARTED ⬜
+## Phase 6: Multi-Document Editing - COMPLETE ✅
 
 **Goal**: Work with multiple documents simultaneously.
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Tab system with persistent undo history | ⬜ Todo | Keep CodeMirror state per tab |
-| Split editor views | ⬜ Todo | Side-by-side editing |
-| Recent documents list | ⬜ Todo | Quick access to recently opened files |
+| Tab system with persistent undo history | ✅ Done | Per-tab EditorState, view.setState() switching |
+| Tab bar UI | ✅ Done | Dirty indicators, close button, middle-click, Ctrl+W/Ctrl+Tab |
+| Stable Zustand selectors | ✅ Done | Extracted 11 selectors, eliminated whole-store subscriptions |
+| Skip redundant recompilation | ✅ Done | Cached compileResult reused on tab switch |
+| Split editor views | ⬜ Deferred | |
+| Recent documents list | ⬜ Deferred | |
 
 ---
 
-## Phase 7: Knowledge Graph - NOT STARTED ⬜
+## Phase 7: Knowledge Graph - COMPLETE ✅
 
 **Goal**: Visualize document connections.
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Build knowledge graph view with D3/force-graph | ⬜ Todo | GraphData API already implemented |
-| Implement local graph (current doc + neighbors) | ⬜ Todo | |
-| Add graph filtering (by tag, folder) | ⬜ Todo | |
-| Create outline/TOC panel from headings | ⬜ Todo | |
+| Build knowledge graph view with react-force-graph-2d | ✅ Done | Full-pane view, replaces preview via Ctrl+G toggle |
+| Implement local graph (current doc + neighbors) | ✅ Done | Sidebar panel, 1-hop neighborhood, auto-updates on tab switch |
+| Click-to-navigate on graph nodes | ✅ Done | Opens document in tab |
+| Active document highlighting | ✅ Done | Yellow node for current doc, blue for others |
+| Add graph filtering (by tag, folder) | ⬜ Deferred | |
+| Create outline/TOC panel from headings | ⬜ Deferred | |
 
 ---
 
