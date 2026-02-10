@@ -145,7 +145,7 @@ function App() {
       {
         id: "toggle_graph",
         label: "Toggle Graph View",
-        shortcut: "Ctrl+G",
+        shortcut: "Ctrl+Shift+G",
         action: toggleRightPanel,
       },
     ],
@@ -164,7 +164,7 @@ function App() {
       if (e.ctrlKey && e.shiftKey && e.key === "P") {
         e.preventDefault();
         setPaletteOpen((open) => !open);
-      } else if (e.ctrlKey && e.key === "g") {
+      } else if (e.ctrlKey && e.shiftKey && e.key === "G") {
         e.preventDefault();
         toggleRightPanel();
       } else if (e.ctrlKey && e.key === "w") {
