@@ -33,9 +33,10 @@ export function LocalGraph({ onOpenFile }: LocalGraphProps) {
   const vaultPath = useEditorStore(selectVaultPath);
   const indexVersion = useEditorStore(selectIndexVersion);
 
-  const activeNodeId = activeFilePath && vaultPath && activeFilePath.startsWith(vaultPath)
-    ? activeFilePath.slice(vaultPath.length + 1)
-    : null;
+  const activeNodeId =
+    activeFilePath && vaultPath && activeFilePath.startsWith(vaultPath)
+      ? activeFilePath.slice(vaultPath.length + 1)
+      : null;
 
   // Fetch full graph data
   useEffect(() => {
@@ -93,7 +94,11 @@ export function LocalGraph({ onOpenFile }: LocalGraphProps) {
   );
 
   const nodeCanvasObject = useCallback(
-    (node: GraphNode & { x?: number; y?: number }, ctx: CanvasRenderingContext2D, globalScale: number) => {
+    (
+      node: GraphNode & { x?: number; y?: number },
+      ctx: CanvasRenderingContext2D,
+      globalScale: number,
+    ) => {
       const x = node.x ?? 0;
       const y = node.y ?? 0;
       const isActive = node.id === activeNodeId;
@@ -117,7 +122,11 @@ export function LocalGraph({ onOpenFile }: LocalGraphProps) {
   );
 
   const nodePointerAreaPaint = useCallback(
-    (node: GraphNode & { x?: number; y?: number }, color: string, ctx: CanvasRenderingContext2D) => {
+    (
+      node: GraphNode & { x?: number; y?: number },
+      color: string,
+      ctx: CanvasRenderingContext2D,
+    ) => {
       const x = node.x ?? 0;
       const y = node.y ?? 0;
       ctx.beginPath();
@@ -152,6 +161,12 @@ export function LocalGraph({ onOpenFile }: LocalGraphProps) {
           linkColor={() => "#45475a"}
           linkWidth={0.5}
           onNodeClick={handleNodeClick}
+          onNodeDrag={(node) => {
+            const halfW = width / 2;
+            const halfH = 90;
+            node.x = Math.max(-halfW, Math.min(halfW, node.x!));
+            node.y = Math.max(-halfH, Math.min(halfH, node.y!));
+          }}
           cooldownTicks={60}
           enableNodeDrag={true}
           enableZoomInteraction={true}

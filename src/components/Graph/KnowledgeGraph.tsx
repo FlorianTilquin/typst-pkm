@@ -34,9 +34,10 @@ export function KnowledgeGraph({ onOpenFile }: KnowledgeGraphProps) {
   const indexVersion = useEditorStore(selectIndexVersion);
 
   // Derive active node id (relative path from vault)
-  const activeNodeId = activeFilePath && vaultPath && activeFilePath.startsWith(vaultPath)
-    ? activeFilePath.slice(vaultPath.length + 1)
-    : null;
+  const activeNodeId =
+    activeFilePath && vaultPath && activeFilePath.startsWith(vaultPath)
+      ? activeFilePath.slice(vaultPath.length + 1)
+      : null;
 
   // Fetch graph data
   useEffect(() => {
@@ -86,7 +87,11 @@ export function KnowledgeGraph({ onOpenFile }: KnowledgeGraphProps) {
   );
 
   const nodeCanvasObject = useCallback(
-    (node: GraphNode & { x?: number; y?: number }, ctx: CanvasRenderingContext2D, globalScale: number) => {
+    (
+      node: GraphNode & { x?: number; y?: number },
+      ctx: CanvasRenderingContext2D,
+      globalScale: number,
+    ) => {
       const x = node.x ?? 0;
       const y = node.y ?? 0;
       const isActive = node.id === activeNodeId;
@@ -112,7 +117,11 @@ export function KnowledgeGraph({ onOpenFile }: KnowledgeGraphProps) {
   );
 
   const nodePointerAreaPaint = useCallback(
-    (node: GraphNode & { x?: number; y?: number }, color: string, ctx: CanvasRenderingContext2D) => {
+    (
+      node: GraphNode & { x?: number; y?: number },
+      color: string,
+      ctx: CanvasRenderingContext2D,
+    ) => {
       const x = node.x ?? 0;
       const y = node.y ?? 0;
       ctx.beginPath();
@@ -160,6 +169,13 @@ export function KnowledgeGraph({ onOpenFile }: KnowledgeGraphProps) {
           linkColor={() => "#45475a"}
           linkWidth={1}
           onNodeClick={handleNodeClick}
+          onNodeDrag={(node) => {
+            // Clamp node within visible bounds
+            const halfW = dimensions.width / 2;
+            const halfH = dimensions.height / 2;
+            node.x = Math.max(-halfW, Math.min(halfW, node.x!));
+            node.y = Math.max(-halfH, Math.min(halfH, node.y!));
+          }}
           cooldownTicks={100}
           enableNodeDrag={true}
           enableZoomInteraction={true}
