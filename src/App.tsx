@@ -295,6 +295,10 @@ function App() {
                 <KnowledgeGraph onOpenFile={openFile} />
               ) : (
                 <Assistant
+                  getEditorContent={() => editorRef.current?.getContent() ?? ""}
+                  getEditorSelection={() =>
+                    editorRef.current?.getSelection() ?? null
+                  }
                   onApplyEdits={(edits) => {
                     const currentContent =
                       editorRef.current?.getContent() ?? "";

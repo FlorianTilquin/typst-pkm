@@ -2,7 +2,6 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   useEditorStore,
-  tabEditorStates,
   selectAssistantMessages,
   selectAssistantModel,
   selectActiveTab,
@@ -15,6 +14,7 @@ import {
   OllamaModelInfo,
   OllamaChatChunk,
 } from "../../lib/tauri-api";
+import type { TextSelection } from "../Editor/Editor";
 import "./Assistant.css";
 
 interface SearchReplaceEdit {
@@ -139,17 +139,22 @@ function MessageContent({
 interface AssistantProps {
   onApplyEdits?: (edits: SearchReplaceEdit[]) => void;
   onApplyFullReplace?: (code: string) => void;
+  getEditorContent?: () => string;
+  getEditorSelection?: () => TextSelection | null;
 }
 
 export function Assistant({
   onApplyEdits,
   onApplyFullReplace,
+  getEditorContent,
+  getEditorSelection,
 }: AssistantProps) {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
   const [models, setModels] = useState<OllamaModelInfo[]>([]);
   const [showModelMenu, setShowModelMenu] = useState(false);
+  const [selectionInfo, setSelectionInfo] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -218,15 +223,55 @@ export function Assistant({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const getCurrentContext = useCallback((): string => {
-    if (!activeTab) return "";
-    const editorState = tabEditorStates.get(activeTab.id);
-    const content = editorState?.doc.toString() ?? "";
-    return `Current document: ${activeTab.title}\nPath: ${activeFilePath ?? "untitled"}\n\nContent:\n${content}`;
-  }, [activeTab, activeFilePath]);
+  // Poll editor selection when the textarea is focused
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (document.activeElement === textareaRef.current) {
+        const sel = getEditorSelection?.();
+        if (sel) {
+          const content = getEditorContent?.() ?? "";
+          const linesBefore = content.slice(0, sel.from).split("\n").length;
+          const linesEnd = content.slice(0, sel.to).split("\n").length;
+          setSelectionInfo(`Selection: lines ${linesBefore}-${linesEnd}`);
+        } else {
+          setSelectionInfo(null);
+        }
+      }
+    }, 500);
+    return () => clearInterval(interval);
+  }, [getEditorSelection, getEditorContent]);
+
+  // Update selection info when textarea gets focus
+  const handleTextareaFocus = useCallback(() => {
+    const sel = getEditorSelection?.();
+    if (sel) {
+      const content = getEditorContent?.() ?? "";
+      const linesBefore = content.slice(0, sel.from).split("\n").length;
+      const linesEnd = content.slice(0, sel.to).split("\n").length;
+      setSelectionInfo(`Selection: lines ${linesBefore}-${linesEnd}`);
+    } else {
+      setSelectionInfo(null);
+    }
+  }, [getEditorSelection, getEditorContent]);
+
+  const getCurrentContext = useCallback(
+    (selection: TextSelection | null): string => {
+      if (!activeTab) return "";
+      const content = getEditorContent?.() ?? "";
+      let ctx = `Current document: ${activeTab.title}\nPath: ${activeFilePath ?? "untitled"}\n\nContent:\n${content}`;
+      if (selection) {
+        ctx += `\n\nThe user has selected the following text (focus your edits here):\n${selection.text}`;
+      }
+      return ctx;
+    },
+    [activeTab, activeFilePath, getEditorContent],
+  );
 
   const handleSend = useCallback(async () => {
     if (!input.trim() || isStreaming || !selectedModel) return;
+
+    // Capture selection at send time
+    const selection = getEditorSelection?.() ?? null;
 
     const userMsg = {
       id: `usr-${Date.now()}`,
@@ -243,16 +288,26 @@ export function Assistant({
     });
 
     setInput("");
+    setSelectionInfo(null);
     setIsStreaming(true);
 
     try {
-      const context = getCurrentContext();
+      const context = getCurrentContext(selection);
+      const typstPreamble =
+        "You are a helpful assistant for Typst document editing. You are working exclusively with Typst (.typ) files — NOT LaTeX. Always use Typst syntax: e.g. `= Heading`, `*bold*`, `_italic_`, `$x^2$` for math, `#let`, `#set`, `#show` for scripting. Never use LaTeX commands like \\section, \\textbf, \\begin{equation}, etc.\n\n";
+      const editInstructions =
+        "When the user asks you to modify the document, output search/replace edit blocks in this exact format:\n\n<<<< SEARCH\nexact text from the document to find\n====\nreplacement text\n>>>> REPLACE\n\nRules:\n- The SEARCH section must match the document EXACTLY (including whitespace)\n- You can use multiple SEARCH/REPLACE blocks for multiple edits\n- For insertions, use a small surrounding context in SEARCH and include the new content in REPLACE\n- For deletions, include the text to remove in SEARCH and omit it from REPLACE\n- Keep edits minimal — only include the lines that change plus a few lines of context\n- Do NOT output the entire document. Only output the specific changes.";
+      const systemPrompt = selection
+        ? typstPreamble +
+          "The user has selected specific text in their document. Focus your edits on the selected region.\n\n" +
+          editInstructions +
+          "\n- Your SEARCH blocks should target text within or near the user's selection"
+        : typstPreamble +
+          "The user's current document is provided below.\n\n" +
+          editInstructions;
+
       const apiMessages = [
-        {
-          role: "system" as const,
-          content:
-            "You are a helpful assistant for Typst document editing. The user's current document is provided below.\n\nWhen the user asks you to modify the document, output search/replace edit blocks in this exact format:\n\n<<<< SEARCH\nexact text from the document to find\n====\nreplacement text\n>>>> REPLACE\n\nRules:\n- The SEARCH section must match the document EXACTLY (including whitespace)\n- You can use multiple SEARCH/REPLACE blocks for multiple edits\n- For insertions, use a small surrounding context in SEARCH and include the new content in REPLACE\n- For deletions, include the text to remove in SEARCH and omit it from REPLACE\n- Keep edits minimal — only include the lines that change plus a few lines of context\n- Do NOT output the entire document. Only output the specific changes.",
-        },
+        { role: "system" as const, content: systemPrompt },
         ...(context ? [{ role: "system" as const, content: context }] : []),
         ...messages.map((m) => ({ role: m.role, content: m.content })),
         { role: userMsg.role, content: userMsg.content },
@@ -273,6 +328,7 @@ export function Assistant({
     messages,
     addMessage,
     getCurrentContext,
+    getEditorSelection,
   ]);
 
   const handleKeyDown = useCallback(
@@ -411,12 +467,16 @@ export function Assistant({
       </div>
 
       <div className="assistant-input-area">
+        {selectionInfo && (
+          <div className="assistant-selection-badge">{selectionInfo}</div>
+        )}
         <textarea
           ref={textareaRef}
           className="assistant-input"
           placeholder="Ask about your document..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onFocus={handleTextareaFocus}
           onKeyDown={handleKeyDown}
           disabled={isStreaming}
           rows={3}

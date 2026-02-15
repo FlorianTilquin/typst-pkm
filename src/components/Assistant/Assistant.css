@@ -208,10 +208,21 @@
 
 .assistant-input-area {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     padding: 12px;
     background-color: #181825;
     border-top: 1px solid #313244;
+}
+
+.assistant-selection-badge {
+    width: 100%;
+    padding: 4px 10px;
+    font-size: 11px;
+    color: #a6e3a1;
+    background-color: #1f2a1f;
+    border: 1px solid #a6e3a140;
+    border-radius: 4px;
 }
 
 .assistant-input {

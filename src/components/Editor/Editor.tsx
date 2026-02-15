@@ -39,9 +39,16 @@ import { TemplateSelector, removeTemplateImport } from "./TemplateSelector";
 import { compileTypst, readFile } from "../../lib/tauri-api";
 import "./Editor.css";
 
+export interface TextSelection {
+  text: string;
+  from: number;
+  to: number;
+}
+
 export interface EditorHandle {
   getContent: () => string;
   setContent: (content: string) => void;
+  getSelection: () => TextSelection | null;
   focus: () => void;
   openSearch: () => void;
 }
@@ -72,6 +79,13 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
           },
         });
       }
+    },
+    getSelection: () => {
+      const view = viewRef.current;
+      if (!view) return null;
+      const { from, to } = view.state.selection.main;
+      if (from === to) return null;
+      return { text: view.state.sliceDoc(from, to), from, to };
     },
     focus: () => {
       viewRef.current?.focus();
