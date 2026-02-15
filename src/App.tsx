@@ -295,10 +295,33 @@ function App() {
                 <KnowledgeGraph onOpenFile={openFile} />
               ) : (
                 <Assistant
-                  onApplyCode={(code) => {
+                  onApplyEdits={(edits) => {
+                    const currentContent =
+                      editorRef.current?.getContent() ?? "";
+                    let result = currentContent;
+                    for (const edit of edits) {
+                      const idx = result.indexOf(edit.search);
+                      if (idx === -1) {
+                        console.warn(
+                          "Search text not found:",
+                          edit.search.slice(0, 80),
+                        );
+                        continue;
+                      }
+                      result =
+                        result.slice(0, idx) +
+                        edit.replace +
+                        result.slice(idx + edit.search.length);
+                    }
+                    if (result !== currentContent) {
+                      editorRef.current?.setContent(result);
+                      useEditorStore.getState().setRightPanel("preview");
+                      setTimeout(() => editorRef.current?.focus(), 0);
+                    }
+                  }}
+                  onApplyFullReplace={(code) => {
                     editorRef.current?.setContent(code);
                     useEditorStore.getState().setRightPanel("preview");
-                    // Focus editor so Ctrl+Z works immediately
                     setTimeout(() => editorRef.current?.focus(), 0);
                   }}
                 />

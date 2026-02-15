@@ -303,3 +303,29 @@
     background-color: #11111b;
     color: #cdd6f4;
 }
+
+.assistant-edit-block {
+    border-top: 1px solid #45475a;
+}
+
+.assistant-edit-block + .assistant-edit-block {
+    margin-top: 4px;
+}
+
+.assistant-edit-search .assistant-code-content {
+    background-color: #2a1f1f;
+    color: #f38ba8;
+}
+
+.assistant-edit-replace .assistant-code-content {
+    background-color: #1f2a1f;
+    color: #a6e3a1;
+}
+
+.assistant-edit-arrow {
+    text-align: center;
+    font-size: 12px;
+    color: #6c7086;
+    padding: 2px 0;
+    background-color: #181825;
+}

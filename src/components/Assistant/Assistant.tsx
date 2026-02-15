@@ -17,6 +17,22 @@ import {
 } from "../../lib/tauri-api";
 import "./Assistant.css";
 
+interface SearchReplaceEdit {
+  search: string;
+  replace: string;
+}
+
+/** Parse search/replace blocks from LLM output. */
+function parseEdits(text: string): SearchReplaceEdit[] {
+  const edits: SearchReplaceEdit[] = [];
+  const regex = /<<<< SEARCH\n([\s\S]*?)\n====\n([\s\S]*?)\n>>>> REPLACE/g;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    edits.push({ search: match[1], replace: match[2] });
+  }
+  return edits;
+}
+
 /** Extract fenced code blocks from markdown text. */
 function extractCodeBlocks(text: string): { lang: string; code: string }[] {
   const blocks: { lang: string; code: string }[] = [];
@@ -28,40 +44,91 @@ function extractCodeBlocks(text: string): { lang: string; code: string }[] {
   return blocks;
 }
 
-/** Render message content with code blocks that have Apply buttons. */
+/** Render message content with search/replace blocks and code blocks. */
 function MessageContent({
   content,
-  onApply,
+  onApplyEdits,
+  onApplyFullReplace,
 }: {
   content: string;
-  onApply?: (code: string) => void;
+  onApplyEdits?: (edits: SearchReplaceEdit[]) => void;
+  onApplyFullReplace?: (code: string) => void;
 }) {
-  const parts = content.split(/(```\w*\n[\s\S]*?```)/g);
+  // Split on both search/replace blocks and fenced code blocks
+  const srPattern = /(<<<< SEARCH\n[\s\S]*?\n>>>> REPLACE)/g;
+  const codePattern = /(```\w*\n[\s\S]*?```)/g;
+  const combinedPattern =
+    /(<<<< SEARCH\n[\s\S]*?\n>>>> REPLACE|```\w*\n[\s\S]*?```)/g;
+  const parts = content.split(combinedPattern);
+
   return (
     <>
       {parts.map((part, i) => {
-        const blocks = extractCodeBlocks(part);
-        if (blocks.length > 0) {
-          const block = blocks[0];
-          return (
-            <div key={i} className="assistant-code-block">
-              <div className="assistant-code-header">
-                <span className="assistant-code-lang">
-                  {block.lang || "code"}
-                </span>
-                {onApply && (
-                  <button
-                    className="assistant-apply-button"
-                    onClick={() => onApply(block.code)}
-                  >
-                    Apply
-                  </button>
-                )}
+        // Check for search/replace block
+        if (srPattern.test(part)) {
+          srPattern.lastIndex = 0;
+          const edits = parseEdits(part);
+          if (edits.length > 0) {
+            return (
+              <div key={i} className="assistant-code-block">
+                <div className="assistant-code-header">
+                  <span className="assistant-code-lang">edit</span>
+                  {onApplyEdits && (
+                    <button
+                      className="assistant-apply-button"
+                      onClick={() => onApplyEdits(edits)}
+                    >
+                      Apply
+                    </button>
+                  )}
+                </div>
+                {edits.map((edit, j) => (
+                  <div key={j} className="assistant-edit-block">
+                    <div className="assistant-edit-search">
+                      <pre className="assistant-code-content">
+                        {edit.search}
+                      </pre>
+                    </div>
+                    <div className="assistant-edit-arrow">↓</div>
+                    <div className="assistant-edit-replace">
+                      <pre className="assistant-code-content">
+                        {edit.replace}
+                      </pre>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <pre className="assistant-code-content">{block.code}</pre>
-            </div>
-          );
+            );
+          }
         }
+
+        // Check for fenced code block (full replacement fallback)
+        if (codePattern.test(part)) {
+          codePattern.lastIndex = 0;
+          const blocks = extractCodeBlocks(part);
+          if (blocks.length > 0) {
+            const block = blocks[0];
+            return (
+              <div key={i} className="assistant-code-block">
+                <div className="assistant-code-header">
+                  <span className="assistant-code-lang">
+                    {block.lang || "code"}
+                  </span>
+                  {onApplyFullReplace && (
+                    <button
+                      className="assistant-apply-button"
+                      onClick={() => onApplyFullReplace(block.code)}
+                    >
+                      Apply
+                    </button>
+                  )}
+                </div>
+                <pre className="assistant-code-content">{block.code}</pre>
+              </div>
+            );
+          }
+        }
+
         if (!part.trim()) return null;
         return <span key={i}>{part}</span>;
       })}
@@ -70,10 +137,14 @@ function MessageContent({
 }
 
 interface AssistantProps {
-  onApplyCode?: (code: string) => void;
+  onApplyEdits?: (edits: SearchReplaceEdit[]) => void;
+  onApplyFullReplace?: (code: string) => void;
 }
 
-export function Assistant({ onApplyCode }: AssistantProps) {
+export function Assistant({
+  onApplyEdits,
+  onApplyFullReplace,
+}: AssistantProps) {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
@@ -180,7 +251,7 @@ export function Assistant({ onApplyCode }: AssistantProps) {
         {
           role: "system" as const,
           content:
-            'You are a helpful assistant for Typst document editing. The user\'s current document is provided below.\n\nWhen the user asks you to modify the document, output the complete updated document inside a ```typst fenced code block. The user can then click "Apply" to replace their editor content with your version. Only include the code block — no extra explanation is needed unless the user asks.',
+            "You are a helpful assistant for Typst document editing. The user's current document is provided below.\n\nWhen the user asks you to modify the document, output search/replace edit blocks in this exact format:\n\n<<<< SEARCH\nexact text from the document to find\n====\nreplacement text\n>>>> REPLACE\n\nRules:\n- The SEARCH section must match the document EXACTLY (including whitespace)\n- You can use multiple SEARCH/REPLACE blocks for multiple edits\n- For insertions, use a small surrounding context in SEARCH and include the new content in REPLACE\n- For deletions, include the text to remove in SEARCH and omit it from REPLACE\n- Keep edits minimal — only include the lines that change plus a few lines of context\n- Do NOT output the entire document. Only output the specific changes.",
         },
         ...(context ? [{ role: "system" as const, content: context }] : []),
         ...messages.map((m) => ({ role: m.role, content: m.content })),
@@ -321,7 +392,11 @@ export function Assistant({ onApplyCode }: AssistantProps) {
               </div>
               <div className="assistant-message-content">
                 {msg.role === "assistant" ? (
-                  <MessageContent content={msg.content} onApply={onApplyCode} />
+                  <MessageContent
+                    content={msg.content}
+                    onApplyEdits={onApplyEdits}
+                    onApplyFullReplace={onApplyFullReplace}
+                  />
                 ) : (
                   msg.content
                 )}
