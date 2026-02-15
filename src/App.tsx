@@ -155,8 +155,8 @@ function App() {
         shortcut: "Ctrl+Shift+A",
         action: () => {
           const store = useEditorStore.getState();
-          if (store.rightPanel === "assistant" && store.previewVisible) {
-            store.setPreviewVisible(false);
+          if (store.rightPanel === "assistant") {
+            store.setRightPanel("preview");
           } else {
             store.setRightPanel("assistant");
             store.setPreviewVisible(true);
@@ -185,8 +185,8 @@ function App() {
       } else if (e.ctrlKey && e.shiftKey && e.key === "A") {
         e.preventDefault();
         const store = useEditorStore.getState();
-        if (store.rightPanel === "assistant" && store.previewVisible) {
-          store.setPreviewVisible(false);
+        if (store.rightPanel === "assistant") {
+          store.setRightPanel("preview");
         } else {
           store.setRightPanel("assistant");
           store.setPreviewVisible(true);
