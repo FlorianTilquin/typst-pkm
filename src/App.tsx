@@ -294,7 +294,9 @@ function App() {
               ) : rightPanel === "graph" ? (
                 <KnowledgeGraph onOpenFile={openFile} />
               ) : (
-                <Assistant />
+                <Assistant
+                  onApplyCode={(code) => editorRef.current?.setContent(code)}
+                />
               )}
             </div>
           )}

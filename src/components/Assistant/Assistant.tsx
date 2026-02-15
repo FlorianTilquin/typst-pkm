@@ -17,7 +17,63 @@ import {
 } from "../../lib/tauri-api";
 import "./Assistant.css";
 
-export function Assistant() {
+/** Extract fenced code blocks from markdown text. */
+function extractCodeBlocks(text: string): { lang: string; code: string }[] {
+  const blocks: { lang: string; code: string }[] = [];
+  const regex = /```(\w*)\n([\s\S]*?)```/g;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    blocks.push({ lang: match[1] || "", code: match[2] });
+  }
+  return blocks;
+}
+
+/** Render message content with code blocks that have Apply buttons. */
+function MessageContent({
+  content,
+  onApply,
+}: {
+  content: string;
+  onApply?: (code: string) => void;
+}) {
+  const parts = content.split(/(```\w*\n[\s\S]*?```)/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const blocks = extractCodeBlocks(part);
+        if (blocks.length > 0) {
+          const block = blocks[0];
+          return (
+            <div key={i} className="assistant-code-block">
+              <div className="assistant-code-header">
+                <span className="assistant-code-lang">
+                  {block.lang || "code"}
+                </span>
+                {onApply && (
+                  <button
+                    className="assistant-apply-button"
+                    onClick={() => onApply(block.code)}
+                  >
+                    Apply
+                  </button>
+                )}
+              </div>
+              <pre className="assistant-code-content">{block.code}</pre>
+            </div>
+          );
+        }
+        if (!part.trim()) return null;
+        return <span key={i}>{part}</span>;
+      })}
+    </>
+  );
+}
+
+interface AssistantProps {
+  onApplyCode?: (code: string) => void;
+}
+
+export function Assistant({ onApplyCode }: AssistantProps) {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
@@ -45,7 +101,10 @@ export function Assistant() {
         if (isAvailable) {
           const modelList = await listOllamaModels();
           setModels(modelList);
-          if (!useEditorStore.getState().assistantModel && modelList.length > 0) {
+          if (
+            !useEditorStore.getState().assistantModel &&
+            modelList.length > 0
+          ) {
             setModel(modelList[0].name);
           }
         }
@@ -121,11 +180,9 @@ export function Assistant() {
         {
           role: "system" as const,
           content:
-            "You are a helpful assistant for Typst document editing. The user's current document is provided below.",
+            'You are a helpful assistant for Typst document editing. The user\'s current document is provided below.\n\nWhen the user asks you to modify the document, output the complete updated document inside a ```typst fenced code block. The user can then click "Apply" to replace their editor content with your version. Only include the code block — no extra explanation is needed unless the user asks.',
         },
-        ...(context
-          ? [{ role: "system" as const, content: context }]
-          : []),
+        ...(context ? [{ role: "system" as const, content: context }] : []),
         ...messages.map((m) => ({ role: m.role, content: m.content })),
         { role: userMsg.role, content: userMsg.content },
       ];
@@ -192,7 +249,10 @@ export function Assistant() {
               if (ok) {
                 const modelList = await listOllamaModels();
                 setModels(modelList);
-                if (!useEditorStore.getState().assistantModel && modelList.length > 0) {
+                if (
+                  !useEditorStore.getState().assistantModel &&
+                  modelList.length > 0
+                ) {
                   setModel(modelList[0].name);
                 }
               }
@@ -259,7 +319,13 @@ export function Assistant() {
               <div className="assistant-message-role">
                 {msg.role === "user" ? "You" : "Assistant"}
               </div>
-              <div className="assistant-message-content">{msg.content}</div>
+              <div className="assistant-message-content">
+                {msg.role === "assistant" ? (
+                  <MessageContent content={msg.content} onApply={onApplyCode} />
+                ) : (
+                  msg.content
+                )}
+              </div>
             </div>
           ))
         )}
