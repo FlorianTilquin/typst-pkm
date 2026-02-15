@@ -2,6 +2,14 @@ import { create } from "zustand";
 import { EditorState as CMEditorState } from "@codemirror/state";
 import { CompileResult, TemplateInfo } from "../lib/tauri-api";
 
+// --- Chat model ---
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+}
+
 // --- Tab model ---
 
 export interface Tab {
@@ -53,7 +61,11 @@ interface EditorStore {
   indexVersion: number;
   templates: TemplateInfo[];
   goToLine: { line: number; column: number } | null;
-  rightPanel: "preview" | "graph";
+  rightPanel: "preview" | "graph" | "assistant";
+
+  // Assistant state
+  assistantMessages: ChatMessage[];
+  assistantModel: string | null;
 
   // Global actions
   setContent: (content: string) => void;
@@ -69,8 +81,14 @@ interface EditorStore {
   incrementIndexVersion: () => void;
   setTemplates: (templates: TemplateInfo[]) => void;
   setGoToLine: (pos: { line: number; column: number } | null) => void;
-  setRightPanel: (panel: "preview" | "graph") => void;
+  setRightPanel: (panel: "preview" | "graph" | "assistant") => void;
   toggleRightPanel: () => void;
+
+  // Assistant actions
+  addAssistantMessage: (message: ChatMessage) => void;
+  appendToLastAssistantMessage: (content: string) => void;
+  clearAssistantMessages: () => void;
+  setAssistantModel: (model: string | null) => void;
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -186,6 +204,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   goToLine: null,
   rightPanel: "preview",
 
+  // Assistant state
+  assistantMessages: [],
+  assistantModel: null,
+
   // Legacy actions — delegate to active tab
   setContent: (content) => {
     const { activeTabId } = get();
@@ -250,9 +272,32 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   setGoToLine: (pos) => set({ goToLine: pos }),
   setRightPanel: (panel) => set({ rightPanel: panel }),
   toggleRightPanel: () =>
+    set((state) => {
+      const panels: ("preview" | "graph" | "assistant")[] = [
+        "preview",
+        "graph",
+        "assistant",
+      ];
+      const idx = panels.indexOf(state.rightPanel);
+      return { rightPanel: panels[(idx + 1) % panels.length] };
+    }),
+
+  // Assistant actions
+  addAssistantMessage: (message) =>
     set((state) => ({
-      rightPanel: state.rightPanel === "preview" ? "graph" : "preview",
+      assistantMessages: [...state.assistantMessages, message],
     })),
+  appendToLastAssistantMessage: (content) =>
+    set((state) => {
+      const msgs = [...state.assistantMessages];
+      if (msgs.length === 0) return state;
+      const last = { ...msgs[msgs.length - 1] };
+      last.content += content;
+      msgs[msgs.length - 1] = last;
+      return { assistantMessages: msgs };
+    }),
+  clearAssistantMessages: () => set({ assistantMessages: [] }),
+  setAssistantModel: (model) => set({ assistantModel: model }),
 }));
 
 // --- Stable selectors (defined once, no new closures per render) ---
@@ -276,3 +321,5 @@ export const selectSidebarVisible = (s: EditorStore) => s.sidebarVisible;
 export const selectPreviewVisible = (s: EditorStore) => s.previewVisible;
 export const selectGoToLine = (s: EditorStore) => s.goToLine;
 export const selectRightPanel = (s: EditorStore) => s.rightPanel;
+export const selectAssistantMessages = (s: EditorStore) => s.assistantMessages;
+export const selectAssistantModel = (s: EditorStore) => s.assistantModel;

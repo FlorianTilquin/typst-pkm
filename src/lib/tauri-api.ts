@@ -243,3 +243,36 @@ export async function getLastVault(): Promise<string | null> {
 export async function saveLastVault(vaultPath: string): Promise<void> {
   return invoke<void>("save_last_vault", { vaultPath });
 }
+
+// Ollama API
+
+export interface OllamaMessage {
+  role: "user" | "assistant" | "system";
+  content: string;
+}
+
+export interface OllamaModelInfo {
+  name: string;
+  size: number;
+  modified_at: string;
+}
+
+export interface OllamaChatChunk {
+  message: OllamaMessage;
+  done: boolean;
+}
+
+export async function checkOllama(): Promise<boolean> {
+  return invoke<boolean>("check_ollama");
+}
+
+export async function listOllamaModels(): Promise<OllamaModelInfo[]> {
+  return invoke<OllamaModelInfo[]>("list_ollama_models");
+}
+
+export async function sendOllamaMessage(
+  model: string,
+  messages: OllamaMessage[],
+): Promise<void> {
+  return invoke<void>("send_ollama_message", { model, messages });
+}

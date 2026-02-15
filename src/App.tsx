@@ -5,6 +5,7 @@ import { Preview } from "./components/Preview/Preview";
 import { FileExplorer } from "./components/Sidebar/FileExplorer";
 import { TabBar } from "./components/TabBar/TabBar";
 import { KnowledgeGraph } from "./components/Graph/KnowledgeGraph";
+import { Assistant } from "./components/Assistant/Assistant";
 import {
   CommandPalette,
   Command,
@@ -148,6 +149,20 @@ function App() {
         shortcut: "Ctrl+Shift+G",
         action: toggleRightPanel,
       },
+      {
+        id: "toggle_assistant",
+        label: "Toggle AI Assistant",
+        shortcut: "Ctrl+Shift+A",
+        action: () => {
+          const store = useEditorStore.getState();
+          if (store.rightPanel === "assistant" && store.previewVisible) {
+            store.setPreviewVisible(false);
+          } else {
+            store.setRightPanel("assistant");
+            store.setPreviewVisible(true);
+          }
+        },
+      },
     ],
     [
       menuActions,
@@ -167,6 +182,15 @@ function App() {
       } else if (e.ctrlKey && e.shiftKey && e.key === "G") {
         e.preventDefault();
         toggleRightPanel();
+      } else if (e.ctrlKey && e.shiftKey && e.key === "A") {
+        e.preventDefault();
+        const store = useEditorStore.getState();
+        if (store.rightPanel === "assistant" && store.previewVisible) {
+          store.setPreviewVisible(false);
+        } else {
+          store.setRightPanel("assistant");
+          store.setPreviewVisible(true);
+        }
       } else if (e.ctrlKey && e.key === "w") {
         e.preventDefault();
         handleCloseActiveTab();
@@ -267,8 +291,10 @@ function App() {
             <div className="preview-pane">
               {rightPanel === "preview" ? (
                 <Preview />
-              ) : (
+              ) : rightPanel === "graph" ? (
                 <KnowledgeGraph onOpenFile={openFile} />
+              ) : (
+                <Assistant />
               )}
             </div>
           )}

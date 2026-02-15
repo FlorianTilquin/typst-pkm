@@ -1,4 +1,5 @@
 mod database;
+mod ollama;
 mod parser;
 mod search;
 mod typst_compiler;
@@ -18,6 +19,7 @@ pub struct AppState {
     pub vault_path: Mutex<Option<PathBuf>>,
     pub search_engine: Mutex<Option<SearchEngine>>,
     pub _watcher: Mutex<Option<notify::RecommendedWatcher>>,
+    pub ollama_client: ollama::OllamaClient,
 }
 
 fn config_file_path() -> PathBuf {
@@ -611,6 +613,35 @@ fn set_document_template(
     Ok(())
 }
 
+#[tauri::command]
+async fn check_ollama(state: State<'_, AppState>) -> Result<bool, String> {
+    Ok(state.ollama_client.check_availability().await)
+}
+
+#[tauri::command]
+async fn list_ollama_models(state: State<'_, AppState>) -> Result<Vec<ollama::ModelInfo>, String> {
+    state.ollama_client.list_models().await
+}
+
+#[tauri::command]
+async fn send_ollama_message(
+    state: State<'_, AppState>,
+    app_handle: tauri::AppHandle,
+    model: String,
+    messages: Vec<ollama::OllamaMessage>,
+) -> Result<(), String> {
+    let client = state.ollama_client.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = client
+            .chat_stream(app_handle.clone(), model, messages)
+            .await
+        {
+            let _ = app_handle.emit("ollama-error", &e);
+        }
+    });
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -621,6 +652,7 @@ pub fn run() {
             vault_path: Mutex::new(None),
             search_engine: Mutex::new(None),
             _watcher: Mutex::new(None),
+            ollama_client: ollama::OllamaClient::new(),
         })
         .setup(|app| {
             // Build File menu
@@ -762,7 +794,10 @@ pub fn run() {
             list_templates,
             read_template,
             get_document_template,
-            set_document_template
+            set_document_template,
+            check_ollama,
+            list_ollama_models,
+            send_ollama_message
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
