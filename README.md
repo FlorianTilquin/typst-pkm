@@ -1,6 +1,45 @@
-# Typst PKM
+# Typst-PKM
 
-A personal knowledge management application powered by [Typst](https://typst.app), built with Tauri, React, and TypeScript.
+## Project Status
+
+- **Phase 1-6**: ✅ Complete (Foundation, Knowledge Management, PDF Export, Advanced Editor, Template Selection, Multi-Document Editing)
+- **Phase 7**: ⬜ Not Started (Knowledge Graph)
+- **Phase 8-9**: ⬜ Not Started (Export & Publishing, Experimental Features)
+
+## Key Features
+- Tauri 2 + React 19 + TypeScript
+- Typst 0.13 integration with PDF export
+- SQLite + Tantivy for knowledge management
+- CodeMirror 6 with Typst syntax highlighting
+- Document tabs, backlinks, and full-text search
+
+## Technical Stack
+| Component | Implementation |
+|---------|---------------|
+| Framework | Tauri 2 |
+| Frontend | React 19 + TypeScript |
+| State Management | Zustand 5 |
+| Editor | CodeMirror 6 |
+| Typst | typst 0.13 |
+| PDF Export | typst-pdf 0.13 |
+| Database | SQLite (rusqlite 0.32) |
+| Search | Tantivy 0.22 |
+| File Watcher | notify 7 (debounced) |
+
+## API Endpoints
+### File Operations
+- `compile_typst(source, base_path)`
+- `export_pdf(source, base_path, output_path)`
+- `read_file(path)`, `write_file(path, content)`, `list_directory(path)`
+
+### Vault & Indexing
+- `init_vault(vault_path)`, `index_vault()`, `get_last_vault()`, `save_last_vault(vault_path)`
+
+### Knowledge Management
+- `get_all_documents()`, `get_backlinks(doc_path)`, `get_all_tags()`, `search_documents(query, limit)`
+
+### Templates
+- `list_templates()`, `read_template(path)`, `get_document_template(doc_path)`, `set_document_template(doc_path, template_path)`
 
 ## Features
 
@@ -11,32 +50,20 @@ A personal knowledge management application powered by [Typst](https://typst.app
 - **Full-text Search**: Search across all documents with Tantivy
 - **Knowledge Graph**: Visualize document connections (coming soon)
 
-## Screenshots
-
-*Coming soon*
-
 ## Installation
 
 ### Prerequisites
 
 #### All Platforms
-
 - [Node.js](https://nodejs.org/) 18+ 
 - [pnpm](https://pnpm.io/) (recommended) or npm
 - [Rust](https://rustup.rs/) toolchain
 
 #### Linux (Debian/Ubuntu)
-
 ```bash
 # Install system dependencies
 sudo apt update
-sudo apt install -y \
-    build-essential \
-    libwebkit2gtk-4.1-dev \
-    libssl-dev \
-    libgtk-3-dev \
-    libayatana-appindicator3-dev \
-    librsvg2-dev
+sudo apt install -y \n    build-essential \n    libwebkit2gtk-4.1-dev \n    libssl-dev \n    libgtk-3-dev \n    libayatana-appindicator3-dev \n    librsvg2-dev
 
 # Install Rust
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
@@ -53,7 +80,6 @@ npm install -g pnpm
 ```
 
 #### macOS
-
 ```bash
 # Install Xcode Command Line Tools
 xcode-select --install
@@ -73,7 +99,6 @@ npm install -g pnpm
 ```
 
 #### Windows
-
 1. Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with "Desktop development with C++" workload
 2. Install [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (usually pre-installed on Windows 10/11)
 3. Install [Rust](https://rustup.rs/) - download and run rustup-init.exe
@@ -81,7 +106,6 @@ npm install -g pnpm
 5. Install pnpm: `npm install -g pnpm`
 
 ### Build & Run
-
 ```bash
 # Clone the repository
 git clone https://github.com/yourusername/typst-pkm.git
@@ -96,22 +120,18 @@ pnpm tauri dev
 # Build for production
 pnpm tauri build
 ```
-
 The production build will be in `src-tauri/target/release/bundle/`.
 
 ## Usage
 
 ### Getting Started
-
 1. Launch the application
 2. Open a folder (File → Open Folder or `Ctrl+Shift+O`)
 3. Create or edit `.typ` files in the folder
 4. Your documents are automatically indexed for search and linking
 
 ### Wiki Links
-
 Link to other documents using double brackets:
-
 ```typst
 See [[Other Document]] for more details.
 See [[Other Document|custom text]] for a custom link text.
@@ -119,9 +139,7 @@ See [[Other Document#section]] to link to a specific section.
 ```
 
 ### Tags
-
 Add tags in comments to categorize your notes:
-
 ```typst
 = My Note
 
@@ -129,11 +147,9 @@ Add tags in comments to categorize your notes:
 
 Content goes here...
 ```
-
 Tags are indexed and browsable in the Tags panel.
 
 ### Keyboard Shortcuts
-
 | Action | Shortcut |
 |--------|----------|
 | New File | `Ctrl+N` |
@@ -146,7 +162,6 @@ Tags are indexed and browsable in the Tags panel.
 | Find | `Ctrl+F` |
 
 ## Project Structure
-
 ```
 typst-pkm/
 ├── src/                          # React Frontend
@@ -170,29 +185,15 @@ typst-pkm/
 └── typst-pkm-architecture.md     # Architecture documentation
 ```
 
-## Technology Stack
-
-| Component | Technology |
-|-----------|------------|
-| Framework | [Tauri 2](https://tauri.app/) |
-| Frontend | React 19 + TypeScript |
-| Editor | [CodeMirror 6](https://codemirror.net/) |
-| State | [Zustand](https://zustand-demo.pmnd.rs/) |
-| Typst | [typst](https://crates.io/crates/typst) 0.13 |
-| Database | [SQLite](https://www.sqlite.org/) via rusqlite |
-| Search | [Tantivy](https://github.com/quickwit-oss/tantivy) |
-
 ## Development
 
 ### Recommended IDE Setup
-
 - [VS Code](https://code.visualstudio.com/)
   - [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode)
   - [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
   - [Typst LSP](https://marketplace.visualstudio.com/items?itemName=nvarner.typst-lsp)
 
 ### Running Tests
-
 ```bash
 # Run Rust tests
 cd src-tauri
@@ -203,7 +204,6 @@ pnpm test
 ```
 
 ## Roadmap
-
 - [x] Phase 1: Foundation (MVP) - Editor, preview, file explorer
 - [x] Phase 2: Knowledge Management - Links, tags, search, backlinks
 - [x] Phase 3: PDF Export - Export documents to PDF
@@ -215,11 +215,9 @@ pnpm test
 See [PROGRESS.md](PROGRESS.md) for detailed progress tracking.
 
 ## License
-
 MIT
 
 ## Acknowledgments
-
 - [Typst](https://typst.app/) - Modern typesetting system
 - [Tauri](https://tauri.app/) - Desktop app framework
 - [Obsidian](https://obsidian.md/) - Inspiration for knowledge management features
