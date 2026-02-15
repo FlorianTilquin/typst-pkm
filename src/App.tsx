@@ -295,7 +295,12 @@ function App() {
                 <KnowledgeGraph onOpenFile={openFile} />
               ) : (
                 <Assistant
-                  onApplyCode={(code) => editorRef.current?.setContent(code)}
+                  onApplyCode={(code) => {
+                    editorRef.current?.setContent(code);
+                    useEditorStore.getState().setRightPanel("preview");
+                    // Focus editor so Ctrl+Z works immediately
+                    setTimeout(() => editorRef.current?.focus(), 0);
+                  }}
                 />
               )}
             </div>
