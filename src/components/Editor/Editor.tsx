@@ -260,6 +260,12 @@ export const Editor = forwardRef<EditorHandle>((_props, ref) => {
     const view = viewRef.current;
     if (!view) return;
 
+    // Cancel any pending compile from the previous tab
+    if (compileTimeoutRef.current) {
+      clearTimeout(compileTimeoutRef.current);
+      compileTimeoutRef.current = null;
+    }
+
     // Snapshot the previous tab's state
     if (prevTabIdRef.current && prevTabIdRef.current !== activeTabId) {
       tabEditorStates.set(prevTabIdRef.current, view.state);

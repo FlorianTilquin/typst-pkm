@@ -5,10 +5,10 @@ mod typst_compiler;
 mod watcher;
 
 use database::{Database, Document, DocumentRepository, LinkRepository, TagRepository};
+use parking_lot::Mutex;
 use parser::parse_document;
 use search::{SearchEngine, SearchResult};
 use std::path::PathBuf;
-use std::sync::Mutex;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{Emitter, Manager, State};
 use typst_compiler::{compile_to_images, compile_to_pdf, CompileResult, PdfExportResult};
@@ -63,11 +63,6 @@ fn save_last_vault(vault_path: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
-
-#[tauri::command]
 fn compile_typst(source: &str, base_path: Option<String>) -> CompileResult {
     let base = base_path.map(PathBuf::from);
     compile_to_images(source, base)
@@ -80,13 +75,43 @@ fn export_pdf(source: &str, base_path: Option<String>, output_path: &str) -> Pdf
     compile_to_pdf(source, base, &output)
 }
 
+/// Validate that a path is inside the vault directory to prevent path traversal.
+fn validate_path_in_vault(path: &str, state: &State<AppState>) -> Result<PathBuf, String> {
+    let vault_guard = state.vault_path.lock();
+    let vault_path = vault_guard.as_ref().ok_or("Vault not initialized")?;
+    let canonical_vault = vault_path
+        .canonicalize()
+        .map_err(|e| format!("Failed to resolve vault path: {}", e))?;
+    let target = PathBuf::from(path);
+    let canonical_target = if target.exists() {
+        target
+            .canonicalize()
+            .map_err(|e| format!("Failed to resolve path: {}", e))?
+    } else {
+        // For new files, canonicalize the parent directory and append the filename
+        let parent = target.parent().ok_or("Invalid path")?;
+        let filename = target.file_name().ok_or("Invalid filename")?;
+        parent
+            .canonicalize()
+            .map_err(|e| format!("Failed to resolve path: {}", e))?
+            .join(filename)
+    };
+
+    if !canonical_target.starts_with(&canonical_vault) {
+        return Err("Access denied: path is outside the vault".to_string());
+    }
+    Ok(canonical_target)
+}
+
 #[tauri::command]
-fn read_file(path: &str) -> Result<String, String> {
+fn read_file(state: State<AppState>, path: &str) -> Result<String, String> {
+    validate_path_in_vault(path, &state)?;
     std::fs::read_to_string(path).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn write_file(path: &str, content: &str) -> Result<(), String> {
+fn write_file(state: State<AppState>, path: &str, content: &str) -> Result<(), String> {
+    validate_path_in_vault(path, &state)?;
     std::fs::write(path, content).map_err(|e| e.to_string())
 }
 
@@ -149,23 +174,23 @@ fn init_vault(
     let watcher_handle = watcher::start_watcher(vault.clone(), app_handle);
 
     // Store in state
-    *state.db.lock().unwrap() = Some(db);
-    *state.vault_path.lock().unwrap() = Some(vault);
-    *state.search_engine.lock().unwrap() = Some(search_engine);
-    *state._watcher.lock().unwrap() = watcher_handle;
+    *state.db.lock() = Some(db);
+    *state.vault_path.lock() = Some(vault);
+    *state.search_engine.lock() = Some(search_engine);
+    *state._watcher.lock() = watcher_handle;
 
     Ok(())
 }
 
 #[tauri::command]
 fn index_vault(state: State<AppState>) -> Result<IndexResult, String> {
-    let db_guard = state.db.lock().unwrap();
+    let db_guard = state.db.lock();
     let db = db_guard.as_ref().ok_or("Vault not initialized")?;
 
-    let vault_guard = state.vault_path.lock().unwrap();
+    let vault_guard = state.vault_path.lock();
     let vault_path = vault_guard.as_ref().ok_or("Vault path not set")?;
 
-    let search_guard = state.search_engine.lock().unwrap();
+    let search_guard = state.search_engine.lock();
     let search_engine = search_guard
         .as_ref()
         .ok_or("Search engine not initialized")?;
@@ -253,11 +278,12 @@ fn index_vault(state: State<AppState>) -> Result<IndexResult, String> {
     // Resolve links after indexing all documents
     resolve_all_links(db).map_err(|e| e.to_string())?;
 
-    // Index documents in search engine
+    // Index documents in search engine — do this before reporting success
+    // so that search index stays in sync with the database
     if !search_docs.is_empty() {
-        if let Err(e) = search_engine.index_documents(search_docs) {
-            errors.push(format!("Search indexing error: {}", e));
-        }
+        search_engine
+            .index_documents(search_docs)
+            .map_err(|e| format!("Search indexing failed: {}", e))?;
     }
 
     Ok(IndexResult { indexed, errors })
@@ -310,7 +336,7 @@ pub struct IndexResult {
 
 #[tauri::command]
 fn get_all_documents(state: State<AppState>) -> Result<Vec<Document>, String> {
-    let db_guard = state.db.lock().unwrap();
+    let db_guard = state.db.lock();
     let db = db_guard.as_ref().ok_or("Vault not initialized")?;
 
     let repo = DocumentRepository::new(db);
@@ -319,7 +345,7 @@ fn get_all_documents(state: State<AppState>) -> Result<Vec<Document>, String> {
 
 #[tauri::command]
 fn get_backlinks(state: State<AppState>, doc_path: &str) -> Result<Vec<BacklinkResult>, String> {
-    let db_guard = state.db.lock().unwrap();
+    let db_guard = state.db.lock();
     let db = db_guard.as_ref().ok_or("Vault not initialized")?;
 
     let doc_repo = DocumentRepository::new(db);
@@ -355,7 +381,7 @@ pub struct BacklinkResult {
 
 #[tauri::command]
 fn get_all_tags(state: State<AppState>) -> Result<Vec<TagResult>, String> {
-    let db_guard = state.db.lock().unwrap();
+    let db_guard = state.db.lock();
     let db = db_guard.as_ref().ok_or("Vault not initialized")?;
 
     let repo = TagRepository::new(db);
@@ -378,7 +404,7 @@ pub struct TagResult {
 
 #[tauri::command]
 fn get_documents_by_tag(state: State<AppState>, tag: &str) -> Result<Vec<DocumentRef>, String> {
-    let db_guard = state.db.lock().unwrap();
+    let db_guard = state.db.lock();
     let db = db_guard.as_ref().ok_or("Vault not initialized")?;
 
     let repo = TagRepository::new(db);
@@ -401,7 +427,7 @@ pub struct DocumentRef {
 
 #[tauri::command]
 fn get_graph_data(state: State<AppState>) -> Result<GraphData, String> {
-    let db_guard = state.db.lock().unwrap();
+    let db_guard = state.db.lock();
     let db = db_guard.as_ref().ok_or("Vault not initialized")?;
 
     let doc_repo = DocumentRepository::new(db);
@@ -452,7 +478,7 @@ fn search_documents(
     query: &str,
     limit: Option<usize>,
 ) -> Result<Vec<SearchResult>, String> {
-    let search_guard = state.search_engine.lock().unwrap();
+    let search_guard = state.search_engine.lock();
     let search_engine = search_guard
         .as_ref()
         .ok_or("Search engine not initialized")?;
@@ -469,7 +495,7 @@ pub struct TemplateInfo {
 
 #[tauri::command]
 fn list_templates(state: State<AppState>) -> Result<Vec<TemplateInfo>, String> {
-    let vault_guard = state.vault_path.lock().unwrap();
+    let vault_guard = state.vault_path.lock();
     let vault_path = vault_guard.as_ref().ok_or("Vault not initialized")?;
 
     let mut templates = Vec::new();
@@ -520,13 +546,14 @@ fn list_templates(state: State<AppState>) -> Result<Vec<TemplateInfo>, String> {
 }
 
 #[tauri::command]
-fn read_template(path: &str) -> Result<String, String> {
+fn read_template(state: State<AppState>, path: &str) -> Result<String, String> {
+    validate_path_in_vault(path, &state)?;
     std::fs::read_to_string(path).map_err(|e| format!("Failed to read template: {}", e))
 }
 
 #[tauri::command]
 fn get_document_template(state: State<AppState>, doc_path: &str) -> Result<Option<String>, String> {
-    let vault_guard = state.vault_path.lock().unwrap();
+    let vault_guard = state.vault_path.lock();
     let vault_path = vault_guard.as_ref().ok_or("Vault not initialized")?;
 
     let prefs_path = vault_path.join(".typst-pkm").join("template-prefs.json");
@@ -550,7 +577,7 @@ fn set_document_template(
     doc_path: &str,
     template_path: Option<&str>,
 ) -> Result<(), String> {
-    let vault_guard = state.vault_path.lock().unwrap();
+    let vault_guard = state.vault_path.lock();
     let vault_path = vault_guard.as_ref().ok_or("Vault not initialized")?;
 
     let prefs_dir = vault_path.join(".typst-pkm");
@@ -717,7 +744,6 @@ pub fn run() {
             let _ = window.emit("menu-event", id);
         })
         .invoke_handler(tauri::generate_handler![
-            greet,
             compile_typst,
             export_pdf,
             get_last_vault,
